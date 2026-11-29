@@ -19,9 +19,9 @@ extension SetupWizardScreen {
             pasteboard: controller.pasteboard,
             // Setup's Continue advances the wizard, so an already valid pet may be committed as is.
             primaryRequiresChange: false,
+            showsPrompt: true,
+            onOpenGeneration: controller.presentCharacterGeneration,
             sampleImages: controller.canTrySample ? controller.demoImages : nil,
-            promptResourcesURL: controller.promptResourcesURL,
-            openBrowser: controller.openBrowser,
             announce: controller.announce
         )
     }
