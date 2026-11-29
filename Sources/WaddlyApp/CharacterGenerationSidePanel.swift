@@ -176,7 +176,7 @@ struct GenerationPromptCard: View {
                     .actionLabel()
             }
             .accessibilityIdentifier("generationCopyPrompt")
-            Button { model.copyAndOpenChatGPT() } label: {
+            Button { model.openInChatGPT() } label: {
                 Text(model.localization.string(for: .characterGenerationOpenInChatGPT))
                     .actionLabel()
             }

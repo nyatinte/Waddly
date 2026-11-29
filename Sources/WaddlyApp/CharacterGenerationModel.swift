@@ -262,19 +262,14 @@ final class CharacterGenerationModel: ObservableObject {
     }
 
     func copyPrompt() {
-        copy(openChatGPT: false)
+        report(SpriteSheetPrompt.copy(prompt, to: pasteboard))
     }
 
-    func copyAndOpenChatGPT() {
-        copy(openChatGPT: true)
+    func openInChatGPT() {
+        report(SpriteSheetPrompt.open(prompt, to: pasteboard, openBrowser: openBrowser))
     }
 
-    private func copy(openChatGPT: Bool) {
-        let result = SpriteSheetPrompt.copy(
-            prompt,
-            to: pasteboard,
-            openBrowser: openChatGPT ? openBrowser : nil
-        )
+    private func report(_ result: SpriteSheetPrompt.Feedback) {
         onClipboardChange()
         feedback = result
         if result.isError {

@@ -1,5 +1,3 @@
-import Foundation
-
 /// The curated visual styles offered when generating a character sheet.
 ///
 /// The raw value is the resource slug for the style's guidance: adding a style is one case plus the

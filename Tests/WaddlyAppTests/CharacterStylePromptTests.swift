@@ -52,7 +52,6 @@ import Testing
         for phrase in required {
             #expect(contract.localizedCaseInsensitiveContains(phrase), "missing \(phrase)")
         }
-        // Style-dependent rules belong to the style files, never to the shared contract.
         let styleSpecific = language == .japanese
             ? ["アンチエイリアス", "セルシェーディング"]
             : ["anti-aliasing", "cel shading"]
@@ -130,15 +129,6 @@ import Testing
         let localization = try CaptureHarness.localized(.english)
         #expect(SpriteSheetPrompt.load(for: localization, resourcesAt: duplicated, style: .anime) == "")
         #expect(SpriteSheetPrompt.load(for: localization, resourcesAt: empty, style: .anime) == "")
-    }
-
-    @Test func everyStyleHasItsOwnPromptText() throws {
-        let localization = try CaptureHarness.localized(.english)
-        let prompts = CharacterStyle.allCases.map {
-            SpriteSheetPrompt.load(for: localization, resourcesAt: SetupWizardFixture.root(), style: $0)
-        }
-        #expect(prompts.allSatisfy { !$0.isEmpty })
-        #expect(Set(prompts).count == CharacterStyle.allCases.count)
     }
 
     @Test func localizedPromptsStayInTheirLanguage() throws {

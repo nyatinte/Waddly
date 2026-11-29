@@ -54,9 +54,11 @@ import Testing
         #expect(pasteboard.string(forType: .string) == model.prompt)
         #expect(announcements.isEmpty)
 
-        model.copyAndOpenChatGPT()
-        #expect(try opened == [#require(URL(string: "https://chatgpt.com/"))])
-        #expect(model.feedback == .openFailed)
+        model.openInChatGPT()
+        #expect(opened.count == 1)
+        #expect(try #require(opened.first).host() == "chatgpt.com")
+        #expect(pasteboard.string(forType: .string) == model.prompt)
+        #expect(model.feedback == .copiedAfterOpenFailed)
         #expect(announcements == [localization.string(for: .setupOpenFailed)])
     }
 
@@ -214,7 +216,7 @@ import Testing
         )
         model.copyPrompt()
         #expect(clipboardChanges == 1)
-        model.copyAndOpenChatGPT()
+        model.openInChatGPT()
         #expect(clipboardChanges == 2)
     }
 
