@@ -99,13 +99,3 @@ enum SpriteSheetPrompt {
         return pasteboard.setString(prompt, forType: .string) ? .copied : .copyFailed
     }
 }
-
-extension SetupWizardController {
-    static func loadPrompt(
-        for localization: LocalizationController,
-        resourcesAt resourceURL: URL?,
-        style: CharacterStyle = .pixelArt
-    ) -> String {
-        SpriteSheetPrompt.load(for: localization, resourcesAt: resourceURL, style: style)
-    }
-}
