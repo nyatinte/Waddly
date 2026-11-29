@@ -1,4 +1,19 @@
+import AppKit
 import SwiftUI
+
+extension NSButton {
+    func applyPreviewActionStyle() {
+        #if compiler(>=6.2)
+            if #available(macOS 26.0, *) {
+                bezelStyle = .glass
+            } else {
+                bezelStyle = .rounded
+            }
+        #else
+            bezelStyle = .rounded
+        #endif
+    }
+}
 
 @ViewBuilder
 func legacyActionDivider() -> some View {
