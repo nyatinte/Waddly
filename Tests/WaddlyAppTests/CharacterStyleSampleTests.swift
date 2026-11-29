@@ -16,8 +16,8 @@ import WaddlyCore
 
     @Test(arguments: CharacterStyle.allCases)
     func sampleSheetImportsAsACompleteNineFrameSet(style: CharacterStyle) throws {
-        let url = try sampleURL(for: style)
-        let candidate = try #require(try? PetSpriteSheetImporter.inspectFile(at: url).get())
+        let url = sampleURL(for: style)
+        let candidate = try PetSpriteSheetImporter.inspectFile(at: url).get()
         #expect(candidate.sourceDimension == Self.sheet)
         #expect(candidate.cellSize == Self.cell)
         #expect(candidate.images.isComplete)
@@ -45,6 +45,8 @@ import WaddlyCore
             )
         }
         #expect(raster.alpha(column: 0, row: 0) == 0)
+        #expect(raster.alpha(column: Self.sheet - 1, row: 0) == 0)
+        #expect(raster.alpha(column: 0, row: Self.sheet - 1) == 0)
         #expect(raster.alpha(column: Self.sheet - 1, row: Self.sheet - 1) == 0)
     }
 
@@ -66,8 +68,6 @@ import WaddlyCore
             idleHeights[style] = box.height
         }
         let heights = idleHeights.values.sorted()
-        // Six styles give an even count: average the two middle heights instead of picking one,
-        // so the documented median is the real median.
         let median = heights.count.isMultiple(of: 2)
             ? (heights[heights.count / 2 - 1] + heights[heights.count / 2]) / 2
             : heights[heights.count / 2]
@@ -81,7 +81,7 @@ import WaddlyCore
 
     // MARK: - Fixtures
 
-    private func sampleURL(for style: CharacterStyle) throws -> URL {
+    private func sampleURL(for style: CharacterStyle) -> URL {
         SetupWizardFixture.root().appendingPathComponent("assets/character-styles/\(style.rawValue).png")
     }
 
@@ -100,9 +100,6 @@ import WaddlyCore
         let minY: Int
         let maxX: Int
         let maxY: Int
-        var width: Int {
-            maxX - minX + 1
-        }
 
         var height: Int {
             maxY - minY + 1
@@ -114,8 +111,6 @@ import WaddlyCore
         let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
-        // The context holds the buffer only while it draws, so scope the pointer to the draw call
-        // instead of handing it an `inout` array that outlives the context.
         let didDraw = pixels.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(
                 data: buffer.baseAddress,
