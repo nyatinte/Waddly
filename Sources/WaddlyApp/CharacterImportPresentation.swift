@@ -46,9 +46,6 @@ extension CharacterImportView {
 
     var footer: some View {
         HStack(spacing: LayoutMetrics.actionGap) {
-            if onCancel == nil {
-                Spacer(minLength: 0)
-            }
             if let onCancel {
                 Button(action: onCancel) {
                     Text(localization.string(for: .characterCancel))
@@ -59,19 +56,20 @@ extension CharacterImportView {
                 .keyboardShortcut(.cancelAction)
                 .disabled(model.isApplying)
                 .accessibilityIdentifier("characterCancel")
-            } else if let sampleImages, !model.hasStagedCandidate {
-                Button {
-                    model.stageSample(sampleImages, name: localization.string(for: .setupDemoLabel))
-                } label: {
-                    Text(localization.string(for: .setupTrySample)).actionLabel()
-                }
-                .windowActionStyle(prominent: false)
-                .controlSize(.large)
-                .disabled(model.isReading || model.isApplying)
-                .accessibilityIdentifier("trySamplePet")
-            }
-            if onCancel != nil {
                 Spacer(minLength: 0)
+            } else {
+                Spacer(minLength: 0)
+                if let sampleImages, !model.hasStagedCandidate {
+                    Button {
+                        model.stageSample(sampleImages, name: localization.string(for: .setupDemoLabel))
+                    } label: {
+                        Text(localization.string(for: .setupTrySample)).actionLabel()
+                    }
+                    .windowActionStyle(prominent: false)
+                    .controlSize(.large)
+                    .disabled(model.isReading || model.isApplying)
+                    .accessibilityIdentifier("trySamplePet")
+                }
             }
             Button(action: onPrimary) {
                 Text(localization.string(for: primaryKey))

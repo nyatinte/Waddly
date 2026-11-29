@@ -389,7 +389,12 @@ extension SetupPreviewPane {
         for (index, category) in Self.animationOrder.enumerated() {
             let action = #selector(playCategory(_:))
             let button = NSButton(title: categoryTitle(for: category), target: self, action: action)
-            button.applyPreviewActionStyle()
+            button.bezelStyle = .rounded
+            #if compiler(>=6.2)
+                if #available(macOS 26.0, *) {
+                    button.bezelStyle = .glass
+                }
+            #endif
             button.controlSize = .small
             button.font = .systemFont(ofSize: 11)
             button.tag = index

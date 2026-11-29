@@ -223,12 +223,10 @@ import WaddlyCore
         let lightBackdrop = pane.layer?.backgroundColor
 
         if #available(macOS 26.0, *) {
-            // The preview is content, not another dark card. The drop highlight still draws a border.
             #expect(darkBackdrop == NSColor.clear.cgColor)
             #expect(lightBackdrop == NSColor.clear.cgColor)
             #expect(pane.idleBorderWidth == 0)
         } else {
-            // A single init-time resolution would leave both equal; the backdrop must re-resolve.
             #expect(darkBackdrop != lightBackdrop)
             #expect(darkBackdrop == resolvedControlBackground(dark))
             #expect(lightBackdrop == resolvedControlBackground(light))

@@ -3,7 +3,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WaddlyCore
 
-/// Owns the background for the standalone window, not the shared import screen.
 struct CharacterImportWindowContent: View {
     let content: CharacterImportView
 

@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// A system window material, distinct from Liquid Glass controls. AppKit adapts it to the
-/// appearance, focus and accessibility settings and blends with content behind the window.
 @MainActor
 func makeWindowContentMaterial() -> NSVisualEffectView {
     let view = NSVisualEffectView()

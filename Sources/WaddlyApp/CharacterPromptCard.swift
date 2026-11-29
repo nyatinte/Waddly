@@ -82,3 +82,18 @@ struct CharacterPromptCard: View {
         announce(localization.string(for: outcome.messageKey))
     }
 }
+
+private extension View {
+    @ViewBuilder
+    func promptCardSurface() -> some View {
+        if #available(macOS 26.0, *) {
+            self
+        } else {
+            background(
+                Color(nsColor: .controlBackgroundColor),
+                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
+            )
+            .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(Color(nsColor: .separatorColor)))
+        }
+    }
+}

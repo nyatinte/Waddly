@@ -69,15 +69,6 @@ extension SetupWizardScreen {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(controller.localizedString(key))
     }
-
-    func errorMessage(_ key: LocalizationKey) -> some View {
-        Label(controller.localizedString(key), systemImage: "exclamationmark.triangle.fill")
-            .font(.caption)
-            .foregroundStyle(DesignTokens.Status.critical)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(controller.localizedString(key))
-    }
 }
 
 @MainActor
