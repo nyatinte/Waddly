@@ -165,8 +165,6 @@ import Testing
         #expect(!english.isEmpty)
 
         localization.changeLanguage(.japanese)
-        // The language is part of the cache key, so a copy reads Japanese immediately; the window's
-        // refresh is what makes the visible screen (labels and prompt) repaint to match it.
         let japanese = model.prompt
         #expect(japanese != english)
         #expect(japanese.contains("透明"))
@@ -188,7 +186,6 @@ import Testing
         try FileManager.default.removeItem(
             at: resources.appendingPathComponent("prompts/pixel-art-en.md")
         )
-        // A cache hit must not care that the file just disappeared.
         #expect(model.prompt == first)
 
         model.character = "A round penguin."

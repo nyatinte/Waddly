@@ -25,7 +25,7 @@
       "Sources/WaddlyCore/PetShareMovieWriter.swift:147",
       "Tests/WaddlyAppTests/AppIntegrationFixture.swift:62",
       "Tests/WaddlyAppTests/AppModelTests.swift:178",
-      "Tests/WaddlyAppTests/CharacterGenerationTests.swift:180",
+      "Tests/WaddlyAppTests/CharacterGenerationTests.swift:178",
       "Tests/WaddlyAppTests/CharacterStylePromptTests.swift:86",
       "Tests/WaddlyAppTests/CharacterStylePromptTests.swift:94",
       "Tests/WaddlyAppTests/CharacterStylePromptTests.swift:105",

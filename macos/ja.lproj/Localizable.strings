@@ -154,8 +154,6 @@
 "character.subtitle" = "画像を用意して、ペットの動きを確認しましょう。";
 "character.promptTitle" = "別のキャラクターを作る";
 "character.promptBody" = "画風を選び、キャラクターを説明して、すぐ使えるプロンプトをコピーします。「適用」を押すまで現在のペットは変わりません。";
-"character.copyPrompt" = "プロンプトをコピー";
-"character.openChatGPT" = "ChatGPTで開く";
 "character.promptUnavailable" = "生成用プロンプトを読み込めませんでした。Waddlyを開き直して、もう一度お試しください。";
 "character.style.pixelArt" = "ピクセルアート";
 "character.style.handDrawn" = "手描き";

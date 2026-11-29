@@ -154,8 +154,6 @@
 "character.subtitle" = "Choose an image and preview your pet in motion.";
 "character.promptTitle" = "Create another character";
 "character.promptBody" = "Choose an art style, describe your character, and copy a ready-to-use prompt. Your current pet stays unchanged until Apply.";
-"character.copyPrompt" = "Copy prompt";
-"character.openChatGPT" = "Open in ChatGPT";
 "character.promptUnavailable" = "The generation prompt could not be loaded. Reopen Waddly and try again.";
 "character.style.pixelArt" = "Pixel Art";
 "character.style.handDrawn" = "Hand-Drawn";
