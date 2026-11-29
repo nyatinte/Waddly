@@ -25,7 +25,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources/prompts"
 
-swift build --package-path "$ROOT" --configuration release --product Waddly
+swift build --build-system native --package-path "$ROOT" --configuration release --product Waddly
 cp "$ROOT/.build/release/Waddly" "$APP/Contents/MacOS/Waddly"
 
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
