@@ -23,20 +23,20 @@ url = "https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swif
 url_api = "https://api.github.com/repos/realm/SwiftLint/releases/assets/524187565"
 
 [[tools."github:moznion/cccc"]]
-version = "1.9.1"
+version = "1.10.2"
 backend = "github:moznion/cccc"
-specifiers = ["v1.9.1"]
+specifiers = ["v1.10.2"]
 
 [tools."github:moznion/cccc"."platforms.linux-x64"]
-checksum = "sha256:2de53ed83e828319e84a0e2501e28656c4dfe91b6e2e9a012e8d0a5f370151e2"
-url = "https://github.com/moznion/cccc/releases/download/v1.9.1/cccc-v1.9.1-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/moznion/cccc/releases/assets/733816584"
+checksum = "sha256:acb6affdb32aadb5ed99e9fabb93bde07e1ada88b9040fd8e199b8aa85d5ab3a"
+url = "https://github.com/moznion/cccc/releases/download/v1.10.2/cccc-v1.10.2-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/moznion/cccc/releases/assets/817729887"
 provenance = "github-attestations"
 
 [tools."github:moznion/cccc"."platforms.macos-arm64"]
-checksum = "sha256:fa3dd60b03c6906ee037980ab3f33ea9e03c064ce33d0d6558b789ca12c8c84f"
-url = "https://github.com/moznion/cccc/releases/download/v1.9.1/cccc-v1.9.1-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/moznion/cccc/releases/assets/733816534"
+checksum = "sha256:b4b4a3cedc74b6bb23bda7f07e6da2623ee7b233fdce316be7d3f9bb0909439f"
+url = "https://github.com/moznion/cccc/releases/download/v1.10.2/cccc-v1.10.2-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/moznion/cccc/releases/assets/817729803"
 provenance = "github-attestations"
 
 [[tools."github:nicklockwood/SwiftFormat"]]
