@@ -131,7 +131,9 @@ func updateHash(_ hasher: inout SHA256, with cgImage: CGImage) throws {
         context.interpolationQuality = .none
         context.setBlendMode(.copy)
         context.draw(cgImage, in: CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height))
-        hasher.update(data: buffer)
+    }
+    pixels.withUnsafeBytes { bytes in
+        hasher.update(data: bytes)
     }
 }
 
