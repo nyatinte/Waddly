@@ -275,12 +275,11 @@ public enum PetSpriteSheetImporter {
 
     /// Split the sheet row by row into its nine cells, or `nil` if any cell cannot be cropped.
     private static func nineCells(from image: CGImage, cellSize: Int) -> [NSImage]? {
-        guard let sheet = decodedSheet(from: image) else { return nil }
         let pointSize = CGFloat(cellSize)
         let positions = (0 ..< 3).flatMap { row in (0 ..< 3).map { column in (row, column) } }
         var cells: [NSImage] = []
         for (row, column) in positions {
-            guard let cell = spriteFrame(from: sheet, row: row, column: column, size: pointSize) else {
+            guard let cell = spriteFrame(from: image, row: row, column: column, size: pointSize) else {
                 return nil
             }
             cells.append(cell)
@@ -384,24 +383,5 @@ private extension PetSpriteSheetImporter {
         }
         guard let encoded = pngData(from: image), encoded.count <= maximumFileSize else { return nil }
         return encoded
-    }
-
-    // Materialize the uncached ImageIO raster once so slicing nine cells does not re-decode the PNG nine times.
-    private static func decodedSheet(from image: CGImage) -> CGImage? {
-        autoreleasepool {
-            let space = image.colorSpace?.model == .rgb ? image.colorSpace : CGColorSpaceCreateDeviceRGB()
-            guard let space, let context = CGContext(
-                data: nil,
-                width: image.width,
-                height: image.height,
-                bitsPerComponent: image.bitsPerComponent,
-                bytesPerRow: 0,
-                space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return nil }
-            context.setBlendMode(.copy)
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            return context.makeImage()
-        }
     }
 }

@@ -14,7 +14,7 @@
       "Sources/WaddlyApp/PetShareWindowController.swift:29",
       "Sources/WaddlyApp/PetShareWindowController.swift:36",
       "Sources/WaddlyApp/PetShareWindowController.swift:37",
-      "Sources/WaddlyCore/PetImageCore.swift:313",
+      "Sources/WaddlyCore/PetImageCore.swift:312",
       "Sources/WaddlyCore/PetImageStorage.swift:199",
       "Sources/WaddlyCore/PetImageStorage.swift:219",
       "Sources/WaddlyCore/PetImageStore.swift:263",
@@ -54,7 +54,7 @@
     ],
     "switch-default": [
       "Sources/WaddlyApp/AppDelegateWindow.swift:9",
-      "Sources/WaddlyCore/PetImageCore.swift:327"
+      "Sources/WaddlyCore/PetImageCore.swift:326"
     ],
     "unchecked-sendable": [
       "Sources/WaddlyApp/AppSettings.swift:6",
