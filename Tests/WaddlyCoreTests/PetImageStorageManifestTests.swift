@@ -252,3 +252,32 @@ private func directoryEntries(in directory: URL) throws -> [String] {
     #expect(Set(entries) == expected)
     #expect(try storage.load(committed).0.isComplete)
 }
+
+@Test func stageFailureReportsTheEarliestFailingFrameError() throws {
+    let directory = makeStorageDirectory()
+    defer { removeStorageDirectory(directory) }
+    let storage = PetImageStorage(directory: directory)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+
+    let replacement = try fixtureImages()
+    let oversized = Data(count: PetSpriteSheetImporter.maximumFileSize + 1)
+    let encodedImages = Dictionary(
+        uniqueKeysWithValues: replacement[.sleep].map { (ObjectIdentifier($0), oversized) }
+    )
+    for _ in 0 ..< 10 {
+        do {
+            _ = try storage.stage(
+                replacement,
+                replacing: PetImageSet(),
+                files: [:],
+                encodedImages: encodedImages
+            )
+            Issue.record("Staging into a read-only directory must throw")
+        } catch {
+            let cocoaError = error as? CocoaError
+            #expect(cocoaError?.code != .fileWriteOutOfSpace)
+        }
+    }
+    #expect(try directoryEntries(in: directory).isEmpty)
+}

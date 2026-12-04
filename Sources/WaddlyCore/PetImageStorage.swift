@@ -185,7 +185,7 @@ public struct PetImageStorage: Sendable {
         }
         let state = OSAllocatedUnfairLock(initialState: StageWriteState())
         DispatchQueue.concurrentPerform(iterations: pending.count) { index in
-            guard !state.withLock({ $0.firstError != nil }) else { return }
+            guard !state.withLock({ $0.shouldSkip(index: index) }) else { return }
             let item = pending[index]
             do {
                 try writePendingFrame(item)
@@ -367,6 +367,11 @@ private struct PendingStageFrame: Sendable {
 private struct StageWriteState: Sendable {
     var created: [URL] = []
     var firstError: (index: Int, error: any Error)?
+
+    func shouldSkip(index: Int) -> Bool {
+        guard let existing = firstError else { return false }
+        return existing.index < index
+    }
 
     mutating func recordError(_ error: any Error, at index: Int) {
         if let existing = firstError, existing.index < index {
