@@ -244,3 +244,46 @@ private func makePNG(
     #expect(optimized.wasDownsampled)
     #expect(optimized.pngData.count < PetSpriteSheetImporter.maximumFileSize)
 }
+
+@Test func inspectExtractsEveryCellWithExactOrientationAndAlpha() throws {
+    let sheet = try #require(spriteTestImage(width: 9, height: 9) { column, row in
+        let cellIndex = (row / 3) * 3 + (column / 3)
+        let localColumn = column % 3
+        let localRow = row % 3
+        let color = spriteTestCellColors[cellIndex]
+        if localRow == 0 {
+            return color
+        }
+        if localRow == 1 {
+            if localColumn == 0 {
+                return .clear
+            }
+            if localColumn == 1 {
+                return SpriteTestPixel(red: 64, green: 32, blue: 16, alpha: 128)
+            }
+            return color
+        }
+        return color.inverted
+    })
+    let png = try #require(spriteTestPNGData(for: sheet))
+    let candidate = try PetSpriteSheetImporter.inspect(png).get()
+    #expect(candidate.sourceDimension == 9)
+    #expect(candidate.cellSize == 3)
+    #expect(candidate.images.isWithinMemoryBudget)
+    for slot in SpriteFrameSlot.allCases {
+        let frame = candidate.images[slot.category][slot.frameIndexInCategory]
+        let raster = try #require(frame.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        #expect(raster.width == 3)
+        #expect(raster.height == 3)
+        let color = spriteTestCellColors[slot.rawValue]
+        #expect(spriteTestPixel(of: raster, column: 1, row: 0) == color)
+        #expect(spriteTestPixel(of: raster, column: 0, row: 1) == .clear)
+        let translucent = spriteTestPixel(of: raster, column: 1, row: 1)
+        #expect(translucent.alpha == 128)
+        #expect(abs(Int(translucent.red) - 64) <= 1)
+        #expect(abs(Int(translucent.green) - 32) <= 1)
+        #expect(abs(Int(translucent.blue) - 16) <= 1)
+        #expect(spriteTestPixel(of: raster, column: 2, row: 1) == color)
+        #expect(spriteTestPixel(of: raster, column: 1, row: 2) == color.inverted)
+    }
+}
