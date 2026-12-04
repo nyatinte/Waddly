@@ -12,7 +12,7 @@ on:
       rounds:
         description: 'Number of interleaved A/B rounds'
         required: false
-        default: '8'
+        default: '16'
       bench:
         description: 'Comma-separated benchmark names (empty runs all)'
         required: false
@@ -111,7 +111,7 @@ jobs:
         env:
           BASE_BIN: ${{ steps.build.outputs.base_bin }}
           HEAD_BIN: ${{ steps.build.outputs.head_bin }}
-          ROUNDS: ${{ inputs.rounds || '8' }}
+          ROUNDS: ${{ inputs.rounds || '16' }}
           BENCH_FILTER: ${{ inputs.bench || '' }}
         run: |
           set -euo pipefail
@@ -147,7 +147,7 @@ jobs:
             --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Profile heaviest Head benchmarks (non-fatal)
-        if: ${{ inputs.profile != 'false' }}
+        if: ${{ always() && !cancelled() && steps.build.outcome == 'success' && inputs.profile != 'false' }}
         env:
           HEAD_BIN: ${{ steps.build.outputs.head_bin }}
           BENCH_FILTER: ${{ inputs.bench || '' }}

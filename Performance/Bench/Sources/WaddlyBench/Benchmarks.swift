@@ -101,7 +101,7 @@ func runRenderCanvasBench(inputs: BenchInputs, mode: BenchRunMode) async throws 
                 try updateHash(&hasher, with: preview)
                 try updateHash(&hasher, with: full)
             }
-            return hexDigest(hasher)
+            return VerificationResult(checksum: hexDigest(hasher))
         }
     )
 }
@@ -169,7 +169,7 @@ private func runRenderCanvasPhaseBench(
                 }
                 try updateHash(&hasher, with: rendered)
             }
-            return hexDigest(hasher)
+            return VerificationResult(checksum: hexDigest(hasher))
         }
     )
 }
@@ -192,7 +192,7 @@ func runSheetInspectBench(inputs: BenchInputs, mode: BenchRunMode) async throws 
                 let candidate = try PetSpriteSheetImporter.inspect(sheetData).get()
                 try hashInspectCandidate(candidate, into: &hasher)
             }
-            return hexDigest(hasher)
+            return VerificationResult(checksum: hexDigest(hasher))
         }
     )
 }
@@ -231,7 +231,7 @@ private func runSingleSheetInspectBench(
             var hasher = SHA256()
             let candidate = try PetSpriteSheetImporter.inspect(sheetData).get()
             try hashInspectCandidate(candidate, into: &hasher)
-            return hexDigest(hasher)
+            return VerificationResult(checksum: hexDigest(hasher))
         }
     )
 }
@@ -297,7 +297,7 @@ func runStorageRoundtripBench(inputs: BenchInputs, mode: BenchRunMode) async thr
                     try updateHash(&hasher, with: thumb)
                 }
             }
-            return hexDigest(hasher)
+            return VerificationResult(checksum: hexDigest(hasher))
         }
     )
 }
@@ -326,7 +326,7 @@ func runStorageStageBench(inputs: BenchInputs, mode: BenchRunMode) async throws 
             let storage = PetImageStorage(directory: directory)
             let manifest = try storage.stage(inputs.largeFrames, replacing: PetImageSet(), files: [:])
             let (loaded, _) = try storage.load(manifest)
-            return try hashLoadedImageSet(loaded)
+            return VerificationResult(checksum: try hashLoadedImageSet(loaded))
         }
     )
 }
@@ -346,7 +346,7 @@ func runStorageLoadBench(inputs: BenchInputs, mode: BenchRunMode) async throws -
         },
         verify: {
             let (loaded, _) = try storage.load(manifest)
-            return try hashLoadedImageSet(loaded)
+            return VerificationResult(checksum: try hashLoadedImageSet(loaded))
         }
     )
 }
@@ -387,7 +387,7 @@ func runStorageThumbnailsBench(inputs: BenchInputs, mode: BenchRunMode) async th
                     try updateHash(&hasher, with: thumb)
                 }
             }
-            return hexDigest(hasher)
+            return VerificationResult(checksum: hexDigest(hasher))
         }
     )
 }
@@ -430,8 +430,8 @@ func runShareExportBench(inputs: BenchInputs, mode: BenchRunMode) async throws -
             try PetShareExporter.writeMovie(from: inputs.largeFrames, to: movieURL)
             var hasher = SHA256()
             try updateHash(&hasher, with: sheetImage)
-            try await hashExportedMovie(at: movieURL, into: &hasher)
-            return hexDigest(hasher)
+            let movieSamples = try await hashExportedMovie(at: movieURL, into: &hasher)
+            return VerificationResult(checksum: hexDigest(hasher), movieSamples: movieSamples)
         }
     )
 }
@@ -457,7 +457,7 @@ func runShareSpriteSheetPNGBench(inputs: BenchInputs, mode: BenchRunMode) async 
             }
             var hasher = SHA256()
             try updateHash(&hasher, with: sheetImage)
-            return hexDigest(hasher)
+            return VerificationResult(checksum: hexDigest(hasher))
         }
     )
 }
@@ -488,8 +488,8 @@ func runShareWriteMovieBench(inputs: BenchInputs, mode: BenchRunMode) async thro
             let movieURL = directory.appendingPathComponent("share.mp4")
             try PetShareExporter.writeMovie(from: inputs.largeFrames, to: movieURL)
             var hasher = SHA256()
-            try await hashExportedMovie(at: movieURL, into: &hasher)
-            return hexDigest(hasher)
+            let movieSamples = try await hashExportedMovie(at: movieURL, into: &hasher)
+            return VerificationResult(checksum: hexDigest(hasher), movieSamples: movieSamples)
         }
     )
 }

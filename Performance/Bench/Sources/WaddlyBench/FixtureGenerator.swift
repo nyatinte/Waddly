@@ -148,12 +148,16 @@ func hexDigest(_ hasher: SHA256) -> String {
     hasher.finalize().map { String(format: "%02x", $0) }.joined()
 }
 
-func hashExportedMovie(at movieURL: URL, into hasher: inout SHA256) async throws {
+func hashExportedMovie(at movieURL: URL, into hasher: inout SHA256) async throws -> [MovieFrameSample] {
     let asset = AVURLAsset(url: movieURL)
     let duration = try await asset.load(.duration)
     let durationSeconds = CMTimeGetSeconds(duration)
-    guard abs(durationSeconds - 5.0) < 0.1 else {
+    guard durationSeconds.isFinite, abs(durationSeconds - 5.0) < 0.1 else {
         throw BenchError.verificationFailed("unexpected movie duration: \(durationSeconds)")
+    }
+    let durationTicks = Int((durationSeconds * 12.0).rounded())
+    guard durationTicks == 60 else {
+        throw BenchError.verificationFailed("unexpected movie duration ticks: \(durationTicks)")
     }
     guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else {
         throw BenchError.verificationFailed("exported movie has no video track")
@@ -179,17 +183,30 @@ func hashExportedMovie(at movieURL: URL, into hasher: inout SHA256) async throws
         throw BenchError.verificationFailed("failed to start reading exported movie")
     }
 
-    // Sample interior frames of each of the 9 shots to tolerate H.264 bitstream non-determinism
-    // while still catching missing frames, wrong shot order, color shifts, or crop errors.
+    // Hash structural invariants (frame count, dimensions, duration ticks, presentation timestamps)
+    // and return raw per-shot RGB means for tolerance comparison to tolerate H.264 encoder drift.
     let sampledIndices: Set<Int> = [6, 15, 18, 21, 24, 27, 32, 41, 53]
+    var sampledFrames: [MovieFrameSample] = []
     var frameCount = 0
 
     while let sampleBuffer = output.copyNextSampleBuffer() {
-        if sampledIndices.contains(frameCount), let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
-            try hashSampledMovieFrame(
-                imageBuffer: imageBuffer,
-                frameIndex: frameCount,
-                into: &hasher
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let ptsSeconds = CMTimeGetSeconds(pts)
+        guard ptsSeconds.isFinite, abs(ptsSeconds - Double(frameCount) / 12.0) < 0.01 else {
+            throw BenchError.verificationFailed("unexpected PTS \(ptsSeconds) at frame \(frameCount)")
+        }
+        let ptsTick = Int((ptsSeconds * 12.0).rounded())
+        guard ptsTick == frameCount else {
+            throw BenchError.verificationFailed("unexpected PTS tick \(ptsTick) at frame \(frameCount)")
+        }
+        updateHash(&hasher, intValue: ptsTick)
+
+        if sampledIndices.contains(frameCount) {
+            guard let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+                throw BenchError.verificationFailed("missing decoded image buffer at frame \(frameCount)")
+            }
+            sampledFrames.append(
+                try sampleMovieFrameMean(imageBuffer: imageBuffer, frameIndex: frameCount)
             )
         }
         frameCount += 1
@@ -200,16 +217,20 @@ func hashExportedMovie(at movieURL: URL, into hasher: inout SHA256) async throws
             "unexpected decoded frame count \(frameCount) status \(reader.status.rawValue)"
         )
     }
+    guard sampledFrames.count == sampledIndices.count else {
+        throw BenchError.verificationFailed("missing sampled movie frames: \(sampledFrames.count)")
+    }
     updateHash(&hasher, intValue: frameCount)
+    updateHash(&hasher, intValue: durationTicks)
     updateHash(&hasher, intValue: expectedWidth)
     updateHash(&hasher, intValue: expectedHeight)
+    return sampledFrames
 }
 
-private func hashSampledMovieFrame(
+private func sampleMovieFrameMean(
     imageBuffer: CVPixelBuffer,
-    frameIndex: Int,
-    into hasher: inout SHA256
-) throws {
+    frameIndex: Int
+) throws -> MovieFrameSample {
     guard CVPixelBufferLockBaseAddress(imageBuffer, .readOnly) == kCVReturnSuccess else {
         throw BenchError.verificationFailed("failed to lock decoded pixel buffer")
     }
@@ -238,10 +259,12 @@ private func hashSampledMovieFrame(
     }
 
     let pixelCount = Double(max(1, width * height))
-    updateHash(&hasher, intValue: frameIndex)
-    updateHash(&hasher, intValue: Int((Double(redSum) / pixelCount).rounded()))
-    updateHash(&hasher, intValue: Int((Double(greenSum) / pixelCount).rounded()))
-    updateHash(&hasher, intValue: Int((Double(blueSum) / pixelCount).rounded()))
+    return MovieFrameSample(
+        frame: frameIndex,
+        red: Double(redSum) / pixelCount,
+        green: Double(greenSum) / pixelCount,
+        blue: Double(blueSum) / pixelCount
+    )
 }
 
 func makeTempDirectory(prefix: String) throws -> URL {

@@ -17,11 +17,10 @@ private enum BenchmarkID: String, CaseIterable {
 
     var defaultWarmup: Int {
         switch self {
-        case .renderCanvas, .renderCanvas288, .renderCanvasFull:
-            3
-        case .sheetInspect, .sheetInspect768, .sheetInspect3072, .storageThumbnails:
+        case .renderCanvas, .renderCanvas288, .renderCanvasFull, .storageThumbnails:
             2
-        case .storageRoundtrip, .storageStage, .storageLoad,
+        case .sheetInspect, .sheetInspect768, .sheetInspect3072,
+             .storageRoundtrip, .storageStage, .storageLoad,
              .shareExport, .shareSpriteSheetPNG, .shareWriteMovie:
             1
         }
@@ -30,17 +29,13 @@ private enum BenchmarkID: String, CaseIterable {
     var defaultIterations: Int {
         switch self {
         case .renderCanvas, .renderCanvas288, .renderCanvasFull, .sheetInspect768, .storageThumbnails:
-            20
-        case .sheetInspect, .sheetInspect3072:
-            15
-        case .storageLoad:
-            10
+            11
+        case .sheetInspect, .sheetInspect3072, .storageLoad:
+            7
         case .shareSpriteSheetPNG:
-            8
-        case .storageStage:
-            6
-        case .storageRoundtrip, .shareExport, .shareWriteMovie:
             5
+        case .storageRoundtrip, .storageStage, .shareExport, .shareWriteMovie:
+            3
         }
     }
 }

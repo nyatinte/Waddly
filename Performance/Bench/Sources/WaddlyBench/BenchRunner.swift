@@ -20,6 +20,23 @@ enum BenchError: Error, CustomStringConvertible {
     }
 }
 
+struct MovieFrameSample: Encodable {
+    let frame: Int
+    let red: Double
+    let green: Double
+    let blue: Double
+}
+
+struct VerificationResult {
+    let checksum: String
+    let movieSamples: [MovieFrameSample]?
+
+    init(checksum: String, movieSamples: [MovieFrameSample]? = nil) {
+        self.checksum = checksum
+        self.movieSamples = movieSamples
+    }
+}
+
 struct BenchmarkResult: Encodable {
     let name: String
     let warmup: Int
@@ -33,6 +50,7 @@ struct BenchmarkResult: Encodable {
     let p75Ms: Double
     let iqrMs: Double
     let checksum: String
+    let movieSamples: [MovieFrameSample]?
     let sink: UInt64
 
     enum CodingKeys: String, CodingKey {
@@ -48,6 +66,7 @@ struct BenchmarkResult: Encodable {
         case p75Ms = "p75_ms"
         case iqrMs = "iqr_ms"
         case checksum
+        case movieSamples = "movie_samples"
         case sink
     }
 }
@@ -117,7 +136,7 @@ func executeBenchmark(
     prepareIteration: () throws -> URL? = { nil },
     cleanupIteration: (URL?) -> Void = { _ in },
     body: (URL?) throws -> UInt64,
-    verify: () async throws -> String
+    verify: () async throws -> VerificationResult
 ) async throws -> BenchOutput {
     let clock = ContinuousClock()
     var sink: UInt64 = 0
@@ -155,7 +174,7 @@ func executeBenchmark(
         }
 
         // Verification runs outside timing so SHA-256 hashing never pollutes measured latency.
-        let checksum = try await verify()
+        let verification = try await verify()
         let sorted = samplesMs.sorted()
         let p25Value = percentile(sorted, fraction: 0.25)
         let p50Value = percentile(sorted, fraction: 0.50)
@@ -174,7 +193,8 @@ func executeBenchmark(
                 p25Ms: p25Value,
                 p75Ms: p75Value,
                 iqrMs: p75Value - p25Value,
-                checksum: checksum,
+                checksum: verification.checksum,
+                movieSamples: verification.movieSamples,
                 sink: sink
             )
         )
