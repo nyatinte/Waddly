@@ -347,7 +347,7 @@ public enum PetSpriteSheetImporter {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    private static func pngData(from image: CGImage) -> Data? {
+    static func pngData(from image: CGImage) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(
             data,

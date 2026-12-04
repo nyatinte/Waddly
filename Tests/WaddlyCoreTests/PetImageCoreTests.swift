@@ -287,3 +287,49 @@ private func makePNG(
         #expect(spriteTestPixel(of: raster, column: 1, row: 2) == color.inverted)
     }
 }
+
+@Test @MainActor func stagePersistsReusedAndConcurrentReplacementFramesAndRollsBackOnError() throws {
+    let store = makeImageStore()
+    defer { closeImageStore(store) }
+    let directory = try #require(store.directory)
+    let storage = PetImageStorage(directory: directory)
+    let sheet = try #require(spriteTestSolidSheet(cellSize: 3))
+    let png = try #require(spriteTestPNGData(for: sheet))
+    let firstSet = try #require(PetSpriteSheetImporter.frames(from: png))
+    let firstFiles = try storage.stage(firstSet, replacing: PetImageSet(), files: [:])
+    let (loadedFirst, loadedFiles) = try storage.load(firstFiles)
+    #expect(loadedFiles == firstFiles)
+    for slot in SpriteFrameSlot.allCases {
+        let frame = loadedFirst[slot.category][slot.frameIndexInCategory]
+        let raster = try #require(frame.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        #expect(spriteTestPixel(of: raster, column: 1, row: 1) == spriteTestCellColors[slot.rawValue])
+    }
+
+    var mixed = try #require(PetSpriteSheetImporter.frames(from: png))
+    mixed[.idle] = loadedFirst[.idle]
+    mixed[.enter] = loadedFirst[.enter]
+    let secondFiles = try storage.stage(mixed, replacing: loadedFirst, files: firstFiles)
+    #expect(secondFiles["idle"] == firstFiles["idle"])
+    #expect(secondFiles["enter"] == firstFiles["enter"])
+    #expect(Set(secondFiles["typing"] ?? []).isDisjoint(with: Set(firstFiles["typing"] ?? [])))
+    #expect(Set(secondFiles["sleep"] ?? []).isDisjoint(with: Set(firstFiles["sleep"] ?? [])))
+    let (loadedSecond, _) = try storage.load(secondFiles)
+    for slot in SpriteFrameSlot.allCases {
+        let frame = loadedSecond[slot.category][slot.frameIndexInCategory]
+        let raster = try #require(frame.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        #expect(spriteTestPixel(of: raster, column: 1, row: 1) == spriteTestCellColors[slot.rawValue])
+    }
+
+    let failingSet = try #require(PetSpriteSheetImporter.frames(from: png))
+    let badData = Data(count: PetSpriteSheetImporter.maximumFileSize + 1)
+    let filesBeforeFailure = try Set(FileManager.default.contentsOfDirectory(atPath: directory.path))
+    #expect(throws: CocoaError.self) {
+        try storage.stage(
+            failingSet,
+            replacing: loadedSecond,
+            files: secondFiles,
+            encodedImages: [ObjectIdentifier(failingSet[.sleep][1]): badData]
+        )
+    }
+    #expect(try Set(FileManager.default.contentsOfDirectory(atPath: directory.path)) == filesBeforeFailure)
+}

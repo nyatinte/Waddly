@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import os
 
 /// File work runs on a worker task. Image values are treated as immutable snapshots.
 ///
@@ -137,6 +138,34 @@ public struct PetImageStorage: Sendable {
     ) throws -> [String: [String]] {
         guard images.isWithinMemoryBudget else { throw PetImageStorageError.memoryBudgetExceeded }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let reusable = Self.reusableFilenames(replacing: previous, files: files)
+        var pending: [PendingStageFrame] = []
+        var result: [String: [String]] = [:]
+        for category in PetImageCategory.allCases {
+            for image in images[category] {
+                if let name = reusable[ObjectIdentifier(image)] {
+                    result[category.rawValue, default: []].append(name)
+                    continue
+                }
+                let name = "\(UUID().uuidString).png"
+                let url = directory.appendingPathComponent(name)
+                let existingData = encodedImages[ObjectIdentifier(image)]
+                // Extract immutable CGImage rasters before concurrentPerform so NSImage stays on this thread.
+                let raster = existingData == nil
+                    ? image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                    : nil
+                pending.append(PendingStageFrame(url: url, raster: raster, encodedData: existingData))
+                result[category.rawValue, default: []].append(name)
+            }
+        }
+        try Self.writePendingFrames(pending)
+        return result
+    }
+
+    private static func reusableFilenames(
+        replacing previous: PetImageSet,
+        files: [String: [String]]
+    ) -> [ObjectIdentifier: String] {
         var reusable: [ObjectIdentifier: String] = [:]
         for category in PetImageCategory.allCases {
             let names = files[category.rawValue] ?? []
@@ -145,36 +174,43 @@ public struct PetImageStorage: Sendable {
                 reusable[ObjectIdentifier(image)] = name
             }
         }
-        var created: [URL] = []
-        var result: [String: [String]] = [:]
-        do {
-            for category in PetImageCategory.allCases {
-                for image in images[category] {
-                    if let name = reusable[ObjectIdentifier(image)] {
-                        result[category.rawValue, default: []].append(name)
-                        continue
-                    }
-                    let name = "\(UUID().uuidString).png"
-                    let url = directory.appendingPathComponent(name)
-                    try autoreleasepool {
-                        let existingData = encodedImages[ObjectIdentifier(image)]
-                        let encoded = existingData ?? PetSpriteSheetImporter.pngData(for: image)
-                        guard let data = encoded,
-                              data.count <= PetSpriteSheetImporter.maximumFileSize
-                        else {
-                            throw CocoaError(.fileWriteOutOfSpace)
-                        }
-                        try data.write(to: url, options: .atomic)
-                    }
-                    created.append(url)
-                    result[category.rawValue, default: []].append(name)
-                }
-            }
-        } catch {
-            created.forEach { try? FileManager.default.removeItem(at: $0) }
-            throw error
+        return reusable
+    }
+
+    private static func writePendingFrames(_ pending: [PendingStageFrame]) throws {
+        guard !pending.isEmpty else { return }
+        if pending.count == 1 {
+            try writePendingFrame(pending[0])
+            return
         }
-        return result
+        let state = OSAllocatedUnfairLock(initialState: StageWriteState())
+        DispatchQueue.concurrentPerform(iterations: pending.count) { index in
+            guard !state.withLock({ $0.firstError != nil }) else { return }
+            let item = pending[index]
+            do {
+                try writePendingFrame(item)
+                state.withLock { $0.created.append(item.url) }
+            } catch {
+                state.withLock { $0.recordError(error, at: index) }
+            }
+        }
+        let finalState = state.withLock { $0 }
+        if let failure = finalState.firstError {
+            finalState.created.forEach { try? FileManager.default.removeItem(at: $0) }
+            throw failure.error
+        }
+    }
+
+    private static func writePendingFrame(_ item: PendingStageFrame) throws {
+        try autoreleasepool {
+            let encoded = item.encodedData ?? item.raster.flatMap(PetSpriteSheetImporter.pngData(from:))
+            guard let data = encoded,
+                  data.count <= PetSpriteSheetImporter.maximumFileSize
+            else {
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+            try data.write(to: item.url, options: .atomic)
+        }
     }
 
     public func removeObsoleteFiles(from old: [String: [String]], keeping current: [String: [String]]) {
@@ -320,4 +356,22 @@ public extension PetImageStorage {
 private struct StoredFrameEdits: Codable {
     let frameFiles: [String: [String]]
     let editing: SpriteFrameEditing
+}
+
+private struct PendingStageFrame: Sendable {
+    let url: URL
+    let raster: CGImage?
+    let encodedData: Data?
+}
+
+private struct StageWriteState: Sendable {
+    var created: [URL] = []
+    var firstError: (index: Int, error: any Error)?
+
+    mutating func recordError(_ error: any Error, at index: Int) {
+        if let existing = firstError, existing.index < index {
+            return
+        }
+        firstError = (index, error)
+    }
 }
