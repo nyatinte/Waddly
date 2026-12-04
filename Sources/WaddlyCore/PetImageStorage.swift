@@ -150,7 +150,7 @@ public struct PetImageStorage: Sendable {
                 let name = "\(UUID().uuidString).png"
                 let url = directory.appendingPathComponent(name)
                 let existingData = encodedImages[ObjectIdentifier(image)]
-                // Extract immutable CGImage rasters before concurrentPerform so NSImage stays on this thread.
+                // NSImage is not safe to rasterize inside concurrentPerform.
                 let raster = existingData == nil
                     ? image.cgImage(forProposedRect: nil, context: nil, hints: nil)
                     : nil

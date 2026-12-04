@@ -211,6 +211,7 @@ jobs:
             done
 
             if [ ! -f "$READY_FILE" ] || ! kill -0 "$BENCH_PID" 2>/dev/null; then
+              kill "$BENCH_PID" 2>/dev/null || true
               wait "$BENCH_PID" || true
               echo "Skipping sample for $target: benchmark did not become ready."
               cat "$LOG_FILE" || true

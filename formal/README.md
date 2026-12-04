@@ -2,7 +2,7 @@
 
 ## Property
 
-For every pending frame list and every valid concurrent start/finish interleaving, concurrent `PetImageStorage.stage` produces the exact same success/failure outcome, returned filename mapping, on-disk created file set, and post-rollback emptiness as the `origin/main` (`214bf44`) sequential `stage`.
+For every pending frame list and every valid concurrent start/finish interleaving, the concurrent write phase of `PetImageStorage.stage` produces the same success/failure outcome, thrown error, on-disk created file set, and post-rollback emptiness as the `origin/main` (`214bf44`) sequential write loop, given a fixed precomputed filename mapping.
 
 ## Harm Prevented
 
@@ -31,10 +31,10 @@ Under the prior `firstError != nil` skip rule in `091e4c3`, a failing higher-ind
 
 This is a hand-written Lean 4 model of the Swift frame-write phase (`PetImageStorage.writePendingFrames(_:)`) and does not compile or analyze Swift source directly. It assumes:
 
-1. Sequential planning (`reusableFilenames` and `UUID().uuidString` filename generation) completes before `writePendingFrames(_:)` and generates pairwise-distinct filenames for new frames.
-2. `writePendingFrame(_:)` (`PetSpriteSheetImporter.pngData(from:)` and `Data.write(to:options: .atomic)`) is deterministic per frame and either atomically creates `item.url` on success or leaves no new file on disk on error.
+1. Sequential planning (`reusableFilenames` and `UUID().uuidString` filename generation) completes before `writePendingFrames(_:)`. The returned filename mapping is an opaque value passed through unchanged, so planning is not verified. New filenames are pairwise distinct and disjoint from files already in the directory; the model's disk starts empty, so rollback of pre-existing files is not modeled.
+2. `writePendingFrame(_:)` (`PetSpriteSheetImporter.pngData(from:)` and `Data.write(to:options: .atomic)`) is deterministic per frame, independent of other frames (no cross-frame effects such as running out of disk space), and either atomically creates `item.url` on success or leaves no new file on disk on error.
 3. `FileManager.default.removeItem(at:)` removes every URL recorded in `finalState.created` during rollback.
-4. `OSAllocatedUnfairLock.withLock` provides mutual exclusion around `StageWriteState`, and `DispatchQueue.concurrentPerform` acts as a completion barrier across all iterations under the real Swift/Darwin memory model.
+4. `OSAllocatedUnfairLock.withLock` provides mutual exclusion around `StageWriteState`, and `DispatchQueue.concurrentPerform` acts as a completion barrier across all iterations under the real Swift/Darwin memory model. The model also treats a frame's write and its recording in `created` as one step, so a process crash between them is not covered.
 
 ## Running
 

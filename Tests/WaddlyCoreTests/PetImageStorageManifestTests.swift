@@ -275,8 +275,8 @@ private func directoryEntries(in directory: URL) throws -> [String] {
             )
             Issue.record("Staging into a read-only directory must throw")
         } catch {
-            let cocoaError = error as? CocoaError
-            #expect(cocoaError?.code != .fileWriteOutOfSpace)
+            let cocoaError = try #require(error as? CocoaError)
+            #expect(cocoaError.code != .fileWriteOutOfSpace)
         }
     }
     #expect(try directoryEntries(in: directory).isEmpty)

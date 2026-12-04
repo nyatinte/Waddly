@@ -173,7 +173,6 @@ func executeBenchmark(
             samplesMs.append(milliseconds(from: elapsed))
         }
 
-        // Verification runs outside timing so SHA-256 hashing never pollutes measured latency.
         let verification = try await verify()
         let sorted = samplesMs.sorted()
         let p25Value = percentile(sorted, fraction: 0.25)
