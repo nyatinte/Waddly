@@ -7,6 +7,8 @@ workflows:
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'jdx/mise-action@v5.2.6'
+    '.github/workflows/perf-bench.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/pr-hygiene.yml': []
     '.github/workflows/pullfrog.yml':
         - 'actions/checkout@v7.0.1'
