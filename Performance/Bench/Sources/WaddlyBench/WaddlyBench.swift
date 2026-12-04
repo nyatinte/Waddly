@@ -2,25 +2,45 @@ import Foundation
 
 private enum BenchmarkID: String, CaseIterable {
     case renderCanvas = "render_canvas"
+    case renderCanvas288 = "render_canvas_288"
+    case renderCanvasFull = "render_canvas_full"
     case sheetInspect = "sheet_inspect"
+    case sheetInspect768 = "sheet_inspect_768"
+    case sheetInspect3072 = "sheet_inspect_3072"
     case storageRoundtrip = "storage_roundtrip"
+    case storageStage = "storage_stage"
+    case storageLoad = "storage_load"
+    case storageThumbnails = "storage_thumbnails"
     case shareExport = "share_export"
+    case shareSpriteSheetPNG = "share_sprite_sheet_png"
+    case shareWriteMovie = "share_write_movie"
 
     var defaultWarmup: Int {
         switch self {
-        case .renderCanvas: 3
-        case .sheetInspect: 2
-        case .storageRoundtrip: 1
-        case .shareExport: 1
+        case .renderCanvas, .renderCanvas288, .renderCanvasFull:
+            3
+        case .sheetInspect, .sheetInspect768, .sheetInspect3072, .storageThumbnails:
+            2
+        case .storageRoundtrip, .storageStage, .storageLoad,
+             .shareExport, .shareSpriteSheetPNG, .shareWriteMovie:
+            1
         }
     }
 
     var defaultIterations: Int {
         switch self {
-        case .renderCanvas: 20
-        case .sheetInspect: 15
-        case .storageRoundtrip: 5
-        case .shareExport: 5
+        case .renderCanvas, .renderCanvas288, .renderCanvasFull, .sheetInspect768, .storageThumbnails:
+            20
+        case .sheetInspect, .sheetInspect3072:
+            15
+        case .storageLoad:
+            10
+        case .shareSpriteSheetPNG:
+            8
+        case .storageStage:
+            6
+        case .storageRoundtrip, .shareExport, .shareWriteMovie:
+            5
         }
     }
 }
@@ -30,6 +50,8 @@ private struct BenchOptions {
     var selected: [BenchmarkID] = BenchmarkID.allCases
     var warmupOverride: Int?
     var iterationsOverride: Int?
+    var profileSeconds: Int?
+    var profileReadyFile: String?
 
     static func parse(_ arguments: [String]) throws -> BenchOptions {
         var options = BenchOptions()
@@ -53,15 +75,26 @@ private struct BenchOptions {
                 options.warmupOverride = try parseNonNegativeInt(arguments, index: index, flag: flag)
             } else if flag == "--iterations" {
                 index += 1
-                let parsed = try parseNonNegativeInt(arguments, index: index, flag: flag)
-                guard parsed > 0 else {
-                    throw BenchError.invalidArguments("--iterations must be > 0")
+                options.iterationsOverride = try parsePositiveInt(arguments, index: index, flag: flag)
+            } else if flag == "--profile-seconds" {
+                index += 1
+                options.profileSeconds = try parsePositiveInt(arguments, index: index, flag: flag)
+            } else if flag == "--profile-ready-file" {
+                index += 1
+                guard index < arguments.count else {
+                    throw BenchError.invalidArguments("missing value for --profile-ready-file")
                 }
-                options.iterationsOverride = parsed
+                options.profileReadyFile = arguments[index]
             } else {
                 throw BenchError.invalidArguments("unknown flag: \(flag)")
             }
             index += 1
+        }
+        if options.profileReadyFile != nil, options.profileSeconds == nil {
+            throw BenchError.invalidArguments("--profile-ready-file requires --profile-seconds")
+        }
+        if options.profileSeconds != nil, options.selected.count != 1 {
+            throw BenchError.invalidArguments("--profile-seconds requires exactly one --bench target")
         }
         return options
     }
@@ -85,6 +118,14 @@ private struct BenchOptions {
         }
         return value
     }
+
+    private static func parsePositiveInt(_ arguments: [String], index: Int, flag: String) throws -> Int {
+        let parsed = try parseNonNegativeInt(arguments, index: index, flag: flag)
+        guard parsed > 0 else {
+            throw BenchError.invalidArguments("\(flag) must be > 0")
+        }
+        return parsed
+    }
 }
 
 @main
@@ -93,23 +134,51 @@ struct WaddlyBench {
         do {
             let options = try BenchOptions.parse(CommandLine.arguments)
             let inputs = try BenchInputs.load(fixturePath: options.fixturePath)
-            var results: [BenchmarkResult] = []
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
 
+            if let profileSeconds = options.profileSeconds, let benchmark = options.selected.first {
+                let warmup = options.warmupOverride ?? benchmark.defaultWarmup
+                fputs(
+                    "Profiling \(benchmark.rawValue) (warmup=\(warmup), seconds=\(profileSeconds))...\n",
+                    stderr
+                )
+                let output = try await run(
+                    benchmark,
+                    inputs: inputs,
+                    mode: .profile(
+                        warmup: warmup,
+                        seconds: profileSeconds,
+                        readyFilePath: options.profileReadyFile
+                    )
+                )
+                guard case let .profiled(summary) = output else {
+                    throw BenchError.executionFailed("unexpected measured output in profile mode")
+                }
+                let jsonData = try encoder.encode(summary)
+                guard let jsonString = String(data: jsonData, encoding: .utf8) else {
+                    throw BenchError.executionFailed("failed to encode profile JSON as UTF-8")
+                }
+                print(jsonString)
+                return
+            }
+
+            var results: [BenchmarkResult] = []
             for benchmark in options.selected {
                 let warmup = options.warmupOverride ?? benchmark.defaultWarmup
                 let iterations = options.iterationsOverride ?? benchmark.defaultIterations
                 fputs("Running \(benchmark.rawValue) (warmup=\(warmup), iterations=\(iterations))...\n", stderr)
-                let result = try await run(
+                let output = try await run(
                     benchmark,
                     inputs: inputs,
-                    warmup: warmup,
-                    iterations: iterations
+                    mode: .measure(warmup: warmup, iterations: iterations)
                 )
+                guard case let .measured(result) = output else {
+                    throw BenchError.executionFailed("unexpected profiled output in measure mode")
+                }
                 results.append(result)
             }
 
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             let jsonData = try encoder.encode(BenchmarkReport(benchmarks: results))
             guard let jsonString = String(data: jsonData, encoding: .utf8) else {
                 throw BenchError.executionFailed("failed to encode JSON report as UTF-8")
@@ -124,18 +193,35 @@ struct WaddlyBench {
     private static func run(
         _ benchmark: BenchmarkID,
         inputs: BenchInputs,
-        warmup: Int,
-        iterations: Int
-    ) async throws -> BenchmarkResult {
+        mode: BenchRunMode
+    ) async throws -> BenchOutput {
         switch benchmark {
         case .renderCanvas:
-            try await runRenderCanvasBench(inputs: inputs, warmup: warmup, iterations: iterations)
+            try await runRenderCanvasBench(inputs: inputs, mode: mode)
+        case .renderCanvas288:
+            try await runRenderCanvas288Bench(inputs: inputs, mode: mode)
+        case .renderCanvasFull:
+            try await runRenderCanvasFullBench(inputs: inputs, mode: mode)
         case .sheetInspect:
-            try await runSheetInspectBench(inputs: inputs, warmup: warmup, iterations: iterations)
+            try await runSheetInspectBench(inputs: inputs, mode: mode)
+        case .sheetInspect768:
+            try await runSheetInspect768Bench(inputs: inputs, mode: mode)
+        case .sheetInspect3072:
+            try await runSheetInspect3072Bench(inputs: inputs, mode: mode)
         case .storageRoundtrip:
-            try await runStorageRoundtripBench(inputs: inputs, warmup: warmup, iterations: iterations)
+            try await runStorageRoundtripBench(inputs: inputs, mode: mode)
+        case .storageStage:
+            try await runStorageStageBench(inputs: inputs, mode: mode)
+        case .storageLoad:
+            try await runStorageLoadBench(inputs: inputs, mode: mode)
+        case .storageThumbnails:
+            try await runStorageThumbnailsBench(inputs: inputs, mode: mode)
         case .shareExport:
-            try await runShareExportBench(inputs: inputs, warmup: warmup, iterations: iterations)
+            try await runShareExportBench(inputs: inputs, mode: mode)
+        case .shareSpriteSheetPNG:
+            try await runShareSpriteSheetPNGBench(inputs: inputs, mode: mode)
+        case .shareWriteMovie:
+            try await runShareWriteMovieBench(inputs: inputs, mode: mode)
         }
     }
 }

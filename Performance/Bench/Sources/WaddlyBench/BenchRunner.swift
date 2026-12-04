@@ -24,6 +24,7 @@ struct BenchmarkResult: Encodable {
     let name: String
     let warmup: Int
     let iterations: Int
+    let callsPerIter: Int
     let samplesMs: [Double]
     let medianMs: Double
     let minMs: Double
@@ -38,6 +39,7 @@ struct BenchmarkResult: Encodable {
         case name
         case warmup
         case iterations
+        case callsPerIter = "calls_per_iter"
         case samplesMs = "samples_ms"
         case medianMs = "median_ms"
         case minMs = "min_ms"
@@ -48,6 +50,34 @@ struct BenchmarkResult: Encodable {
         case checksum
         case sink
     }
+}
+
+struct ProfileSummary: Encodable {
+    let name: String
+    let warmup: Int
+    let profileSeconds: Int
+    let completedIterations: Int
+    let elapsedMs: Double
+    let sink: UInt64
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case warmup
+        case profileSeconds = "profile_seconds"
+        case completedIterations = "completed_iterations"
+        case elapsedMs = "elapsed_ms"
+        case sink
+    }
+}
+
+enum BenchRunMode {
+    case measure(warmup: Int, iterations: Int)
+    case profile(warmup: Int, seconds: Int, readyFilePath: String?)
+}
+
+enum BenchOutput {
+    case measured(BenchmarkResult)
+    case profiled(ProfileSummary)
 }
 
 struct BenchmarkReport: Encodable {
@@ -80,19 +110,25 @@ private func milliseconds(from duration: Duration) -> Double {
     return Double(components.seconds) * 1000.0 + Double(components.attoseconds) / 1e15
 }
 
-func measureBenchmark(
+func executeBenchmark(
     name: String,
-    warmup: Int,
-    iterations: Int,
+    callsPerIter: Int = 1,
+    mode: BenchRunMode,
     prepareIteration: () throws -> URL? = { nil },
     cleanupIteration: (URL?) -> Void = { _ in },
     body: (URL?) throws -> UInt64,
     verify: () async throws -> String
-) async throws -> BenchmarkResult {
+) async throws -> BenchOutput {
     let clock = ContinuousClock()
     var sink: UInt64 = 0
 
-    for _ in 0 ..< warmup {
+    let warmupCount: Int
+    switch mode {
+    case let .measure(warmup, _), let .profile(warmup, _, _):
+        warmupCount = warmup
+    }
+
+    for _ in 0 ..< warmupCount {
         let contextURL = try prepareIteration()
         defer { cleanupIteration(contextURL) }
         let value = try autoreleasepool {
@@ -101,40 +137,77 @@ func measureBenchmark(
         sink ^= consumeSink(value)
     }
 
-    var samplesMs: [Double] = []
-    samplesMs.reserveCapacity(iterations)
+    switch mode {
+    case let .measure(warmup, iterations):
+        var samplesMs: [Double] = []
+        samplesMs.reserveCapacity(iterations)
 
-    for _ in 0 ..< iterations {
-        let contextURL = try prepareIteration()
-        defer { cleanupIteration(contextURL) }
+        for _ in 0 ..< iterations {
+            let contextURL = try prepareIteration()
+            defer { cleanupIteration(contextURL) }
+            let start = clock.now
+            let value = try autoreleasepool {
+                try body(contextURL)
+            }
+            let elapsed = start.duration(to: clock.now)
+            sink ^= consumeSink(value)
+            samplesMs.append(milliseconds(from: elapsed))
+        }
+
+        // Verification runs outside timing so SHA-256 hashing never pollutes measured latency.
+        let checksum = try await verify()
+        let sorted = samplesMs.sorted()
+        let p25Value = percentile(sorted, fraction: 0.25)
+        let p50Value = percentile(sorted, fraction: 0.50)
+        let p75Value = percentile(sorted, fraction: 0.75)
+
+        return .measured(
+            BenchmarkResult(
+                name: name,
+                warmup: warmup,
+                iterations: iterations,
+                callsPerIter: callsPerIter,
+                samplesMs: samplesMs,
+                medianMs: p50Value,
+                minMs: sorted.first ?? 0,
+                maxMs: sorted.last ?? 0,
+                p25Ms: p25Value,
+                p75Ms: p75Value,
+                iqrMs: p75Value - p25Value,
+                checksum: checksum,
+                sink: sink
+            )
+        )
+
+    case let .profile(warmup, seconds, readyFilePath):
+        if let readyFilePath {
+            let pidData = Data("\(ProcessInfo.processInfo.processIdentifier)\n".utf8)
+            try pidData.write(to: URL(fileURLWithPath: readyFilePath), options: .atomic)
+        }
+
         let start = clock.now
-        let value = try autoreleasepool {
-            try body(contextURL)
-        }
-        let elapsed = start.duration(to: clock.now)
-        sink ^= consumeSink(value)
-        samplesMs.append(milliseconds(from: elapsed))
+        let deadline = start.advanced(by: .seconds(seconds))
+        var completedIterations = 0
+
+        repeat {
+            let contextURL = try prepareIteration()
+            defer { cleanupIteration(contextURL) }
+            let value = try autoreleasepool {
+                try body(contextURL)
+            }
+            sink ^= consumeSink(value)
+            completedIterations += 1
+        } while clock.now < deadline
+
+        return .profiled(
+            ProfileSummary(
+                name: name,
+                warmup: warmup,
+                profileSeconds: seconds,
+                completedIterations: completedIterations,
+                elapsedMs: milliseconds(from: start.duration(to: clock.now)),
+                sink: sink
+            )
+        )
     }
-
-    // Verification runs outside timing so SHA-256 hashing never pollutes measured latency.
-    let checksum = try await verify()
-    let sorted = samplesMs.sorted()
-    let p25Value = percentile(sorted, fraction: 0.25)
-    let p50Value = percentile(sorted, fraction: 0.50)
-    let p75Value = percentile(sorted, fraction: 0.75)
-
-    return BenchmarkResult(
-        name: name,
-        warmup: warmup,
-        iterations: iterations,
-        samplesMs: samplesMs,
-        medianMs: p50Value,
-        minMs: sorted.first ?? 0,
-        maxMs: sorted.last ?? 0,
-        p25Ms: p25Value,
-        p75Ms: p75Value,
-        iqrMs: p75Value - p25Value,
-        checksum: checksum,
-        sink: sink
-    )
 }
