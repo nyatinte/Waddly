@@ -12,11 +12,15 @@ on:
       rounds:
         description: 'Number of interleaved A/B rounds'
         required: false
-        default: '5'
+        default: '8'
       bench:
         description: 'Comma-separated benchmark names (empty runs all)'
         required: false
         default: ''
+      profile:
+        description: 'Run /usr/bin/sample profiling on Head benchmarks (true/false)'
+        required: false
+        default: 'true'
 
 permissions:
   contents: read
@@ -107,7 +111,7 @@ jobs:
         env:
           BASE_BIN: ${{ steps.build.outputs.base_bin }}
           HEAD_BIN: ${{ steps.build.outputs.head_bin }}
-          ROUNDS: ${{ inputs.rounds || '5' }}
+          ROUNDS: ${{ inputs.rounds || '8' }}
           BENCH_FILTER: ${{ inputs.bench || '' }}
         run: |
           set -euo pipefail
@@ -141,6 +145,91 @@ jobs:
             --base-ref "$BASE_SHA" \
             --head-ref "$HEAD_SHA" \
             --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Profile heaviest Head benchmarks (non-fatal)
+        if: ${{ inputs.profile != 'false' }}
+        env:
+          HEAD_BIN: ${{ steps.build.outputs.head_bin }}
+          BENCH_FILTER: ${{ inputs.bench || '' }}
+        run: |
+          set -uo pipefail
+          if ! command -v /usr/bin/sample >/dev/null 2>&1; then
+            echo "Skipping Head profiling: /usr/bin/sample is unavailable on this runner."
+            exit 0
+          fi
+
+          FIXTURE_PATH="$GITHUB_WORKSPACE/Tests/WaddlyCoreTests/Fixtures/nyatinte-bot-3x3.png"
+          PROFILE_DIR="$RUNNER_TEMP/bench-profiles"
+          mkdir -p "$PROFILE_DIR"
+
+          TARGETS=()
+          if [ -n "$BENCH_FILTER" ]; then
+            IFS=',' read -ra RAW_TARGETS <<< "$BENCH_FILTER"
+            for entry in "${RAW_TARGETS[@]}"; do
+              trimmed="${entry#"${entry%%[![:space:]]*}"}"
+              trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+              if [ -n "$trimmed" ]; then
+                TARGETS+=("$trimmed")
+              fi
+            done
+          else
+            TARGETS=(
+              render_canvas_full
+              render_canvas_288
+              share_write_movie
+              share_sprite_sheet_png
+              sheet_inspect_3072
+              storage_stage
+              storage_load
+            )
+          fi
+
+          for target in "${TARGETS[@]}"; do
+            echo "=== Sampling Head: $target ==="
+            READY_FILE="$PROFILE_DIR/${target}.ready"
+            LOG_FILE="$PROFILE_DIR/${target}.log"
+            OUT_FILE="$PROFILE_DIR/${target}.sample.txt"
+            ERR_FILE="$PROFILE_DIR/${target}.sample.err"
+            rm -f "$READY_FILE" "$LOG_FILE" "$OUT_FILE" "$ERR_FILE"
+
+            "$HEAD_BIN" \
+              --fixture "$FIXTURE_PATH" \
+              --bench "$target" \
+              --profile-seconds 8 \
+              --profile-ready-file "$READY_FILE" \
+              > "$LOG_FILE" 2>&1 &
+            BENCH_PID=$!
+
+            for _ in $(seq 1 150); do
+              if [ -f "$READY_FILE" ]; then
+                break
+              fi
+              if ! kill -0 "$BENCH_PID" 2>/dev/null; then
+                break
+              fi
+              sleep 0.1
+            done
+
+            if [ ! -f "$READY_FILE" ] || ! kill -0 "$BENCH_PID" 2>/dev/null; then
+              wait "$BENCH_PID" || true
+              echo "Skipping sample for $target: benchmark did not become ready."
+              cat "$LOG_FILE" || true
+              continue
+            fi
+
+            if /usr/bin/sample "$BENCH_PID" 6 1 -mayDie -file "$OUT_FILE" >/dev/null 2>"$ERR_FILE"; then
+              wait "$BENCH_PID" || true
+              cat "$LOG_FILE" || true
+              python3 Performance/Bench/summarize_sample.py "$OUT_FILE" || true
+            else
+              SAMPLE_RC=$?
+              kill "$BENCH_PID" 2>/dev/null || true
+              wait "$BENCH_PID" || true
+              echo "Sampling unavailable or failed for $target (exit=$SAMPLE_RC):"
+              cat "$ERR_FILE" || true
+              cat "$LOG_FILE" || true
+            fi
+          done
 
       - name: Clean up base worktree
         if: always()
