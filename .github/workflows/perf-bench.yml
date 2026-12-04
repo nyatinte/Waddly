@@ -1,0 +1,148 @@
+name: Core Performance Benchmark
+
+on:
+  push:
+    branches: ['perf/**']
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: 'Base git ref or SHA (defaults to merge-base with origin/main)'
+        required: false
+        default: ''
+      rounds:
+        description: 'Number of interleaved A/B rounds'
+        required: false
+        default: '5'
+      bench:
+        description: 'Comma-separated benchmark names (empty runs all)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: Core A/B Benchmark (macOS 26)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve base and head commits
+        id: refs
+        env:
+          INPUT_BASE_REF: ${{ inputs.base_ref }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA=$(git rev-parse HEAD)
+          if [ -n "$INPUT_BASE_REF" ]; then
+            BASE_SHA=$(git rev-parse "$INPUT_BASE_REF")
+          else
+            BASE_SHA=$(git merge-base origin/main HEAD)
+          fi
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "Base SHA: $BASE_SHA"
+          echo "Head SHA: $HEAD_SHA"
+
+      - name: Create detached base worktree
+        env:
+          BASE_SHA: ${{ steps.refs.outputs.base_sha }}
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/waddly-base" "$BASE_SHA"
+
+      - name: Build base and head benchmark binaries (Release)
+        id: build
+        run: |
+          set -euo pipefail
+          BASE_PATH="$RUNNER_TEMP/waddly-base"
+          HEAD_PATH="$GITHUB_WORKSPACE"
+          WADDLY_PACKAGE_PATH="$BASE_PATH" swift build -c release \
+            --package-path Performance/Bench \
+            --scratch-path "$RUNNER_TEMP/build-base" \
+            --product waddly-bench
+          BASE_BIN="$(WADDLY_PACKAGE_PATH="$BASE_PATH" swift build -c release \
+            --package-path Performance/Bench \
+            --scratch-path "$RUNNER_TEMP/build-base" \
+            --show-bin-path)/waddly-bench"
+          WADDLY_PACKAGE_PATH="$HEAD_PATH" swift build -c release \
+            --package-path Performance/Bench \
+            --scratch-path "$RUNNER_TEMP/build-head" \
+            --product waddly-bench
+          HEAD_BIN="$(WADDLY_PACKAGE_PATH="$HEAD_PATH" swift build -c release \
+            --package-path Performance/Bench \
+            --scratch-path "$RUNNER_TEMP/build-head" \
+            --show-bin-path)/waddly-bench"
+          echo "base_bin=$BASE_BIN" >> "$GITHUB_OUTPUT"
+          echo "head_bin=$HEAD_BIN" >> "$GITHUB_OUTPUT"
+
+      - name: Record runner environment
+        env:
+          BASE_SHA: ${{ steps.refs.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.refs.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Runner Environment"
+            echo ""
+            echo "- macOS: $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
+            echo "- Chip / CPU: $(sysctl -n machdep.cpu.brand_string 2>/dev/null || uname -m) ($(sysctl -n hw.ncpu) logical CPUs)"
+            echo "- RAM: $(( $(sysctl -n hw.memsize) / 1024 / 1024 / 1024 )) GiB"
+            echo "- Swift: $(swift --version | head -n 1)"
+            echo "- Base SHA: \`$BASE_SHA\`"
+            echo "- Head SHA: \`$HEAD_SHA\`"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Run interleaved A/B benchmark rounds
+        env:
+          BASE_BIN: ${{ steps.build.outputs.base_bin }}
+          HEAD_BIN: ${{ steps.build.outputs.head_bin }}
+          ROUNDS: ${{ inputs.rounds || '5' }}
+          BENCH_FILTER: ${{ inputs.bench || '' }}
+        run: |
+          set -euo pipefail
+          RESULTS_DIR="$RUNNER_TEMP/bench-results"
+          mkdir -p "$RESULTS_DIR"
+          FIXTURE_PATH="$GITHUB_WORKSPACE/Tests/WaddlyCoreTests/Fixtures/nyatinte-bot-3x3.png"
+          EXTRA_ARGS=()
+          if [ -n "$BENCH_FILTER" ]; then
+            EXTRA_ARGS+=(--bench "$BENCH_FILTER")
+          fi
+          for round in $(seq 1 "$ROUNDS"); do
+            if (( round % 2 == 1 )); then
+              echo "=== Round $round (Base -> Head) ==="
+              "$BASE_BIN" --fixture "$FIXTURE_PATH" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} > "$RESULTS_DIR/round-${round}-base.json"
+              "$HEAD_BIN" --fixture "$FIXTURE_PATH" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} > "$RESULTS_DIR/round-${round}-head.json"
+            else
+              echo "=== Round $round (Head -> Base) ==="
+              "$HEAD_BIN" --fixture "$FIXTURE_PATH" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} > "$RESULTS_DIR/round-${round}-head.json"
+              "$BASE_BIN" --fixture "$FIXTURE_PATH" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} > "$RESULTS_DIR/round-${round}-base.json"
+            fi
+          done
+
+      - name: Compare A/B results and verify checksums
+        env:
+          BASE_SHA: ${{ steps.refs.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.refs.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          python3 Performance/Bench/compare.py \
+            --results-dir "$RUNNER_TEMP/bench-results" \
+            --base-ref "$BASE_SHA" \
+            --head-ref "$HEAD_SHA" \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up base worktree
+        if: always()
+        run: |
+          git worktree remove --force "$RUNNER_TEMP/waddly-base" || true
