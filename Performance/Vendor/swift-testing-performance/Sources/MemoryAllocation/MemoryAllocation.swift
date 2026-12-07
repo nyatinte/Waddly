@@ -72,10 +72,13 @@ public final class LeakDetector: Sendable {
 }
 
 public final class PeakMemoryTracker: Sendable {
+    private let baseline: Int
     private let storage: Mutex<Int>
 
     public init() {
-        storage = Mutex(AllocationStats.capture().bytesAllocated)
+        let baseline = AllocationStats.capture().bytesAllocated
+        self.baseline = baseline
+        storage = Mutex(baseline)
     }
 
     public func sample() {
@@ -88,6 +91,6 @@ public final class PeakMemoryTracker: Sendable {
     }
 
     public var peakBytes: Int {
-        storage.withLock { $0 }
+        storage.withLock { max(0, $0 - baseline) }
     }
 }
