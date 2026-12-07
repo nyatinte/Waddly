@@ -17,20 +17,4 @@ extension TestingPerformance {
     static func captureAllocationStats() -> AllocationStats {
         return AllocationStats.capture()
     }
-
-    #if os(Linux)
-        /// Enable allocation tracking on Linux
-        ///
-        /// Delegates to `MemoryAllocation.AllocationStats.startTracking()`.
-        public static func startTracking() {
-            AllocationStats.startTracking()
-        }
-
-        /// Disable allocation tracking on Linux
-        ///
-        /// Delegates to `MemoryAllocation.AllocationStats.stopTracking()`.
-        public static func stopTracking() -> AllocationStats {
-            return AllocationStats.stopTracking()
-        }
-    #endif
 }
