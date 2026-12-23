@@ -1,0 +1,5 @@
+name = "waddly-formal"
+defaultTargets = ["WaddlyFormal"]
+
+[[lean_lib]]
+name = "WaddlyFormal"

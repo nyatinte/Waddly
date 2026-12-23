@@ -5,3 +5,4 @@ dist/
 DerivedData/
 *.xcuserstate
 .DS_Store
+formal/.lake/
