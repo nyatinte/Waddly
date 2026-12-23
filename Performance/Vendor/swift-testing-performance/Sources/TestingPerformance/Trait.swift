@@ -62,13 +62,6 @@
                     (config.peakMemoryLimit != nil || config.printResults)
                     ? PeakMemoryTracker() : nil
 
-                #if os(Linux)
-                    // Start tracking on Linux if we need allocation stats
-                    if config.maxAllocations != nil || config.detectLeaks || peakTracker != nil {
-                        MemoryAllocation.AllocationStats.startTracking()
-                    }
-                #endif
-
                 // Warmup
                 for _ in 0..<config.warmup {
                     try await function()
