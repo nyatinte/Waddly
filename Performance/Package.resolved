@@ -2,14 +2,6 @@
   "originHash" : "832c231395456d4cc59fccf273b7e532b1fa4e345fd368097136fd656aa92c44",
   "pins" : [
     {
-      "identity" : "swift-memory-allocation",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/swift-molecules/swift-memory-allocation",
-      "state" : {
-        "revision" : "afe7e86f16981007b841470d5ea79f0026868bc3"
-      }
-    },
-    {
       "identity" : "swift-numerics",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-numerics",

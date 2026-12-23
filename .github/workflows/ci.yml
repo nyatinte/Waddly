@@ -36,9 +36,9 @@ jobs:
           persist-credentials: false
 
       - name: Install locked development tools
-        uses: jdx/mise-action@v5.2.4
+        uses: jdx/mise-action@v5.2.6
         with:
-          version: 2026.10.22
+          version: 2026.11.8
 
       - name: Show toolchain versions
         run: |
@@ -94,9 +94,9 @@ jobs:
           persist-credentials: false
 
       - name: Install locked development tools
-        uses: jdx/mise-action@v5.2.4
+        uses: jdx/mise-action@v5.2.6
         with:
-          version: 2026.10.22
+          version: 2026.11.8
 
       - name: Check performance source style
         run: |
