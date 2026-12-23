@@ -16,6 +16,10 @@ final class SetupWizardController: NSWindowController, NSWindowDelegate, Observa
     /// Reuses the permission page after onboarding without reopening character setup or progress.
     let isMonitoringSettings: Bool
     let promptResourcesURL: URL?
+    /// Presenter for the generation screen. Tests substitute one that records the call instead of
+    /// opening a real window.
+    let presentGeneration: @MainActor (CharacterGenerationWindowController) -> Void
+    var generationWindow: CharacterGenerationWindowController?
 
     let onCommitCharacter: @MainActor (PetImageSet, PetImageCommitSource) async -> CharacterCommitOutcome
     let currentPetImages: @MainActor () -> PetImageSet
@@ -66,6 +70,7 @@ final class SetupWizardController: NSWindowController, NSWindowDelegate, Observa
         openBrowser: @escaping @MainActor (URL) -> Bool = { NSWorkspace.shared.open($0) },
         relaunch: @escaping @MainActor () -> Void = SetupWizardController.performRelaunch,
         announce: @escaping @MainActor (String) -> Void = SetupWizardController.postAccessibilityAnnouncement,
+        presentGeneration: @escaping @MainActor (CharacterGenerationWindowController) -> Void = { $0.focus() },
         onStepChange: @escaping @MainActor (Int?) -> Void = { _ in },
         onShowOnDesktop: @escaping @MainActor () -> Void = {},
         onClose: @escaping @MainActor () -> Void
@@ -80,6 +85,7 @@ final class SetupWizardController: NSWindowController, NSWindowDelegate, Observa
         self.openBrowser = openBrowser
         self.relaunch = relaunch
         self.announce = announce
+        self.presentGeneration = presentGeneration
         self.presenter = presenter
         self.onStepChange = onStepChange
         self.onShowOnDesktop = onShowOnDesktop
@@ -250,6 +256,8 @@ final class SetupWizardController: NSWindowController, NSWindowDelegate, Observa
     }
 
     func windowWillClose(_ notification: Notification) {
+        generationWindow?.close()
+        generationWindow = nil
         permissionGuidePanelController?.stop()
         permissionGuidePanelController = nil
         permission.stop()

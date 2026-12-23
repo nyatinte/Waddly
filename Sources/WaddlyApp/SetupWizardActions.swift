@@ -15,6 +15,27 @@ extension SetupWizardController {
         }
     }
 
+    /// Opens the shared generation screen. The screen owns the style, the description, and the
+    /// prompt copy, so the Pet step only presents it and keeps its method list unchanged.
+    @objc func presentCharacterGeneration() {
+        if let generationWindow {
+            presentGeneration(generationWindow)
+            return
+        }
+        let model = CharacterGenerationModel(
+            localization: localization,
+            resourcesURL: promptResourcesURL,
+            pasteboard: pasteboard,
+            openBrowser: openBrowser,
+            announce: announce
+        )
+        let controller = CharacterGenerationWindowController(model: model) { [weak self] in
+            self?.generationWindow = nil
+        }
+        generationWindow = controller
+        presentGeneration(controller)
+    }
+
     // MARK: - Shared character import screen
 
     func beginCharacterImport() {

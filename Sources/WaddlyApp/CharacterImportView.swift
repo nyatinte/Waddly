@@ -56,21 +56,11 @@ struct CharacterImportView: View {
     /// Setup's Continue commits an unchanged, valid pet so the step can advance; Change Character's
     /// Apply is only offered when the draft would actually change the saved pet. Both hosts state it.
     var primaryRequiresChange: Bool
+    var showsPrompt = false
+    /// Opens the dedicated generation screen. The card below only explains the hand-off.
+    var onOpenGeneration: @MainActor () -> Void = {}
     var sampleImages: PetImageSet?
-    var promptResourcesURL: URL? = Bundle.main.resourceURL
-    var openBrowser: @MainActor (URL) -> Bool = { NSWorkspace.shared.open($0) }
     var announce: @MainActor (String) -> Void = SetupWizardController.postAccessibilityAnnouncement
-
-    var promptCard: CharacterPromptCard {
-        CharacterPromptCard(
-            localization: localization,
-            pasteboard: pasteboard,
-            onClipboardChange: { model.refreshClipboardAvailability(from: pasteboard) },
-            resourcesURL: promptResourcesURL,
-            openBrowser: openBrowser,
-            announce: announce
-        )
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -160,7 +150,6 @@ extension CharacterImportView {
 
     var acquisition: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.md) {
-            promptCard
             if model.hasStagedCandidate, !isReplacing {
                 stagedSheetCard
             } else {
@@ -192,6 +181,9 @@ extension CharacterImportView {
             if model.commitRejected {
                 statusLine(.characterCommitRejected, symbol: "exclamationmark.triangle.fill")
                     .accessibilityIdentifier("characterCommitRejected")
+            }
+            if showsPrompt {
+                CharacterGenerationLauncherCard(localization: localization, onOpen: onOpenGeneration)
             }
         }
     }
