@@ -73,7 +73,7 @@ import Testing
 
     @Test(arguments: [AppLanguage.japanese, .english])
     func helpCopyResolvesInBothLanguageResources(language: AppLanguage) throws {
-        let domain = "WaddlyTests.menuHelp.\(UUID().uuidString)"
+        let domain = temporaryDefaultsName("menuHelp")
         let defaults = try #require(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
         let settings = AppSettings(defaults: defaults)

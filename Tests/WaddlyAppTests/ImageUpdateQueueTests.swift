@@ -46,7 +46,7 @@ import WaddlyCore
 
 @Test @MainActor func committedImageEditsStayCorrectWhileCleanupIsSuspended() async throws {
     _ = NSApplication.shared
-    let domain = "WaddlyTests-\(UUID().uuidString)"
+    let domain = temporaryDefaultsName("imageUpdateQueue")
     let defaults = try #require(UserDefaults(suiteName: domain))
     defer { defaults.removePersistentDomain(forName: domain) }
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

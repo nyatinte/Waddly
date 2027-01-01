@@ -7,7 +7,8 @@ struct ImageAppProbe {
     @MainActor static func main() {
         guard CommandLine.arguments.count == 3 else { exit(2) }
         let app = NSApplication.shared
-        let domain = "WaddlyMemoryProbe-\(UUID().uuidString)"
+        // A path keeps the suite's leftover plist out of ~/Library/Preferences.
+        let domain = NSTemporaryDirectory() + "WaddlyMemoryProbe-\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: domain) else { exit(2) }
         let delegate = AppDelegate(settings: AppSettings(defaults: defaults))
         delegate.petImagesDirectoryURL = URL(fileURLWithPath: CommandLine.arguments[2])

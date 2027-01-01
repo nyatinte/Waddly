@@ -8,7 +8,7 @@ import WaddlyCore
 
 @Test @MainActor func openingShareDialogPreparesMovieAndSpriteForPreview() async throws {
     _ = NSApplication.shared
-    let suiteName = "WaddlyTests.share-dialog.\(UUID().uuidString)"
+    let suiteName = temporaryDefaultsName("share-dialog")
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let app = makeTestApp(settings: AppSettings(defaults: defaults))
@@ -49,7 +49,7 @@ import WaddlyCore
 
 @Test @MainActor func closingTheShareWindowCancelsPendingGeneration() async throws {
     _ = NSApplication.shared
-    let suiteName = "WaddlyTests.share-close.\(UUID().uuidString)"
+    let suiteName = temporaryDefaultsName("share-close")
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let resources = try #require(Bundle(url: SetupWizardFixture.root().appendingPathComponent("macos")))
@@ -116,7 +116,7 @@ import WaddlyCore
 
 @Test @MainActor func openShareDialogRefreshesLabelsWhenLanguageChanges() throws {
     _ = NSApplication.shared
-    let suiteName = "WaddlyTests.share-dialog-localization.\(UUID().uuidString)"
+    let suiteName = temporaryDefaultsName("share-dialog-localization")
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let settings = AppSettings(defaults: defaults)

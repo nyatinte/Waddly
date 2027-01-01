@@ -80,7 +80,7 @@ private struct ShareSnapshotFixture {
 
     init(language: AppLanguage) throws {
         let resources = try #require(Bundle(url: SetupWizardFixture.root().appendingPathComponent("macos")))
-        suiteName = "WaddlyTests.share-snapshot.\(UUID().uuidString)"
+        suiteName = temporaryDefaultsName("share-snapshot")
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         let settings = AppSettings(defaults: defaults)
         settings.appLanguage = language

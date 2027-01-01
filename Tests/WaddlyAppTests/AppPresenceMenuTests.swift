@@ -51,7 +51,7 @@ struct AppPresenceMenuTests {
         _ body: (AppDelegate) throws -> Void
     ) throws {
         _ = NSApplication.shared
-        let name = "WaddlyTests.presence.\(UUID().uuidString)"
+        let name = temporaryDefaultsName("presence")
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let app = makeTestApp(settings: AppSettings(defaults: defaults))

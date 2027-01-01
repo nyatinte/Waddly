@@ -6,7 +6,7 @@ import Testing
     _ = NSApplication.shared
     let resources = try #require(Bundle(url: SetupWizardFixture.root().appendingPathComponent("macos")))
     for language in [AppLanguage.english, .japanese] {
-        let suiteName = "WaddlyTests.share-layout.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsName("share-layout")
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = AppSettings(defaults: defaults)

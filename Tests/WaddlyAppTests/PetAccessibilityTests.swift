@@ -73,7 +73,7 @@ import Testing
     private let defaults: UserDefaults
 
     init(language: AppLanguage) throws {
-        domain = "WaddlyTests.petAccessibility.\(UUID().uuidString)"
+        domain = temporaryDefaultsName("petAccessibility")
         defaults = try #require(UserDefaults(suiteName: domain))
         let settings = AppSettings(defaults: defaults)
         settings.registerDefaults()

@@ -27,7 +27,7 @@ import WaddlyCore
 }
 
 @Test func localizationControllerUsesItsInjectedSettings() throws {
-    let suiteName = "WaddlyTests.localization.\(UUID().uuidString)"
+    let suiteName = temporaryDefaultsName("localization")
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let controller = LocalizationController(settings: AppSettings(defaults: defaults))
@@ -169,7 +169,7 @@ private func textFenceBody(in markdown: String) -> String? {
 
 @Test @MainActor func generationPromptTracksTheInjectedLanguage() throws {
     _ = NSApplication.shared
-    let suiteName = "WaddlyTests.prompt.\(UUID().uuidString)"
+    let suiteName = temporaryDefaultsName("prompt")
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let resourcesURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

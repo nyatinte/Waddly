@@ -7,7 +7,7 @@ import Testing
 /// Hide and Quit on the application menu, File → Close, the editing commands text fields need, and Window.
 @Suite(.serialized) @MainActor struct AppMainMenuTests {
     private func menus(language: AppLanguage = .english) throws -> AppMainMenu.Menus {
-        let domain = "WaddlyTests.mainMenu.\(UUID().uuidString)"
+        let domain = temporaryDefaultsName("mainMenu")
         let defaults = try #require(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
         let settings = AppSettings(defaults: defaults)

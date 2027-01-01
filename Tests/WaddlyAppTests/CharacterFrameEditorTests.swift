@@ -278,7 +278,7 @@ import WaddlyCore
     @Test func editorStringsExistInBothLanguages() throws {
         let resources = try #require(Bundle(url: SetupWizardFixture.root().appendingPathComponent("macos")))
         for language in [AppLanguage.english, .japanese] {
-            let name = "WaddlyTests.frameEditorLocale.\(UUID().uuidString)"
+            let name = temporaryDefaultsName("frameEditorLocale")
             let defaults = try #require(UserDefaults(suiteName: name))
             defer { defaults.removePersistentDomain(forName: name) }
             let settings = try AppSettings(defaults: defaults)
@@ -309,7 +309,7 @@ import WaddlyCore
 func makeLocalization(
     language: AppLanguage = .english
 ) throws -> LocalizationController {
-    let name = "WaddlyTests.frameEditor.\(UUID().uuidString)"
+    let name = temporaryDefaultsName("frameEditor")
     let settings = try AppSettings(defaults: #require(UserDefaults(suiteName: name)))
     settings.appLanguage = language
     let resources = try #require(Bundle(url: SetupWizardFixture.root().appendingPathComponent("macos")))

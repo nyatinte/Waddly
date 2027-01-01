@@ -51,7 +51,7 @@ enum SetupWizardFixture {
         onShowOnDesktop: @escaping @MainActor () -> Void = {}
     ) throws -> SetupWizardController {
         _ = NSApplication.shared
-        let name = "WaddlyTests.wizard.\(UUID().uuidString)"
+        let name = temporaryDefaultsName("wizard")
         let defaults = try #require(UserDefaults(suiteName: name))
         let settings = AppSettings(defaults: defaults)
         settings.appLanguage = language
