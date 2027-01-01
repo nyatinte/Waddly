@@ -1,0 +1,200 @@
+namespace waddly_sprite
+
+priv fn solid_png(w: u32, h: u32, alpha: u8) -> Vec<u8> fails { image.Error } {
+    let pixels: Vec<u8> = Vec.filled(w.to_u64() * h.to_u64() * 4, 0u8)
+    let px = pixels.view_of_mut()
+    let i: u64 = 0
+    while i < px.len() {
+        px[i] = 10
+        px[i + 1] = 20
+        px[i + 2] = 30
+        px[i + 3] = alpha
+        i += 4
+    }
+    image.png.encode(image.Image { w, h, pixels })?
+}
+
+priv fn oversized_png(side: u32) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(64)
+    out.push_bytes(b"\x89PNG\r\n\x1a\n")
+    let body: Vec<u8> = Vec.with_capacity(17)
+    body.push_bytes(b"IHDR")
+    body.push_u32_be(side)
+    body.push_u32_be(side)
+    body.push_byte(8)
+    body.push_byte(6)
+    body.push_byte(0)
+    body.push_byte(0)
+    body.push_byte(0)
+    out.push_u32_be(13)
+    out.push_bytes(body.view_of())
+    out.push_u32_be(std.hash.crc32(body.view_of()))
+    out.push_u32_be(0)
+    out.push_bytes(b"IDAT")
+    out.push_u32_be(0)
+    out
+}
+
+priv fn ppm_bytes() -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(64)
+    out.push_bytes(b"P6\n3 3\n255\n")
+    for _ in 0..27 {
+        out.push_byte(0)
+    }
+    out
+}
+
+priv fn bitmap_of(move img: image.Image) -> FrameBitmap {
+    FrameBitmap { w: img.w, h: img.h, rgba: img.pixels }
+}
+
+test "validation rejects oversized file" {
+    let data: Vec<u8> = Vec.filled(MAX_FILE_SIZE + 1, 0u8)
+    assert (try inspect_png(data)) is .Err(.FileTooLarge)
+}
+
+test "validation rejects non-png" {
+    let data = ppm_bytes()
+    assert (try inspect_png(data)) is .Err(.NotPng)
+}
+
+test "validation rejects unreadable bytes" {
+    let data: Vec<u8> = [1u8, 2, 3]
+    assert (try inspect_png(data)) is .Err(.Unreadable)
+}
+
+test "validation rejects non-square and non-divisible grids" {
+    let wide = solid_png(6, 3, 128)?
+    assert (try inspect_png(wide)) is .Err(.NotSquare)
+    let four = solid_png(4, 4, 128)?
+    assert (try inspect_png(four)) is .Err(.GridNotDivisible)
+}
+
+test "validation rejects dimension above 4096" {
+    let data = oversized_png(4098)
+    assert (try inspect_png(data)) is .Err(.DimensionTooLarge)
+}
+
+test "validation rejects opaque png" {
+    let data = solid_png(6, 6, 255)?
+    assert (try inspect_png(data)) is .Err(.NoTransparency)
+}
+
+test "category helpers map slots and counts" {
+    let all = Category.all()
+    assert all.len() == 4
+    assert all[0].as_str() == "idle"
+    assert all[1].as_str() == "typing"
+    assert all[2].as_str() == "enter"
+    assert all[3].as_str() == "sleep"
+    assert slot_category(0) == .Idle
+    assert slot_category(1) == .Idle
+    assert slot_category(2) == .Typing
+    assert slot_category(5) == .Typing
+    assert slot_category(6) == .Enter
+    assert slot_category(7) == .Sleep
+    assert slot_category(8) == .Sleep
+    assert category_count(.Idle) == 2
+    assert category_count(.Typing) == 4
+    assert category_count(.Enter) == 1
+    assert category_count(.Sleep) == 2
+}
+
+test "preview and thumbnail fit limits" {
+    provide { std.sys.SystemFs } {
+        let data = std.sys.Fs.read("/tmp/waddly-blood/assets/character-styles/pixel-art.png")?
+        let preview = make_preview(data)?
+        assert preview.w == PREVIEW_MAX_SIDE && preview.h == PREVIEW_MAX_SIDE
+        assert preview.rgba.len() == PREVIEW_MAX_SIDE.to_u64() * PREVIEW_MAX_SIDE.to_u64() * 4
+        let frame = FrameBitmap {
+            w: 256,
+            h: 256,
+            rgba: Vec.filled(256u64 * 256u64 * 4u64, 255u8),
+        }
+        let thumb = make_thumbnail(frame)?
+        assert thumb.w == THUMBNAIL_MAX_SIDE && thumb.h == THUMBNAIL_MAX_SIDE
+        assert thumb.rgba.len() == THUMBNAIL_MAX_SIDE.to_u64() * THUMBNAIL_MAX_SIDE.to_u64() * 4
+    }
+}
+
+test "synthetic sheet png matches deterministic pattern" {
+    let side: u32 = 12
+    let png = make_synthetic_sheet_png(side)?
+    let img = image.decode(png, image.Caps.default())?
+    assert img.w == side && img.h == side
+    let px = img.pixels.view_of()
+    let idx: u64 = 0
+    while idx < px.len() {
+        if idx % 4 == 3 {
+            assert px[idx] == 255
+        } else {
+            assert px[idx] == ((idx / 17) & 0xFF).to_u8()
+        }
+        idx += 1
+    }
+}
+
+test "decode single frame validates and keeps size up to working cell" {
+    let png = solid_png(6, 3, 128)?
+    let frame = decode_single_frame(png)?
+    assert frame.w == 6 && frame.h == 3
+    assert frame.rgba.len() == 6u64 * 3u64 * 4u64
+    assert (try decode_single_frame(Vec.filled(MAX_FILE_SIZE + 1, 0u8))) is .Err(.FileTooLarge)
+    assert (try decode_single_frame(ppm_bytes())) is .Err(.NotPng)
+    assert (try decode_single_frame(solid_png(6, 6, 255)?)) is .Err(.NoTransparency)
+    assert (try decode_single_frame(oversized_png(4098))) is .Err(.DimensionTooLarge)
+    let large = solid_png(1025, 1025, 128)?
+    let downscaled = decode_single_frame(large)?
+    assert downscaled.w == MAX_WORKING_CELL && downscaled.h == MAX_WORKING_CELL
+}
+
+test "shipped sheets decode, split, and round-trip" {
+    provide { std.sys.SystemFs } {
+        provide { std.tasks.PoolTasks } {
+            let names = ["pixel-art", "hand-drawn", "iconic", "retro-cartoon", "anime", "paper-cutout"]
+            for name in names {
+                let path = "/tmp/waddly-blood/assets/character-styles/$name.png"
+                let data = std.sys.Fs.read(path)?
+                let sheet = inspect_png(data)?
+                assert sheet.source_dimension == 768
+                assert sheet.cell_size == 256
+                assert sheet.frames.len() == 9
+                assert sheet.working_sheet_png.len() == data.len()
+                assert is_within_memory_budget(sheet)
+                assert exact_pixel_bytes(sheet) == 9 * 256 * 256 * 4
+                assert estimated_resident_bytes(sheet) == 9 * (256 * 256 * 4 + FRAME_OVERHEAD_BYTES)
+
+                let hashes = Set.new<u64>()
+                for i in 0..9u64 {
+                    assert sheet.frames[i].w == 256 && sheet.frames[i].h == 256
+                    assert sheet.frames[i].rgba.len() == 256 * 256 * 4
+                    assert hashes.insert(sheet.frames[i].fnv_hash())
+                }
+                assert hashes.len() == 9
+
+                let only = inspect_frames_only(data)?
+                assert only.len() == 9
+                for i in 0..9u64 {
+                    assert only[i].fnv_hash() == sheet.frames[i].fnv_hash()
+                }
+
+                let seq = encode_all_frames_seq(sheet.frames)?
+                let par = encode_all_frames_par(sheet.frames)?
+                assert seq.len() == 9 && par.len() == 9
+                for i in 0..9u64 {
+                    assert seq[i] == par[i]
+                    let decoded = bitmap_of(image.decode(seq[i], image.Caps.default())?)
+                    assert decoded.w == 256 && decoded.h == 256
+                    assert decoded.fnv_hash() == sheet.frames[i].fnv_hash()
+                }
+
+                for cat in Category.all() {
+                    let first = frame_for_category(sheet, cat, 0)
+                    let wrapped = frame_for_category(sheet, cat, category_count(cat))
+                    assert first.fnv_hash() == wrapped.fnv_hash()
+                    assert first.w == 256
+                }
+            }
+        }
+    }
+}

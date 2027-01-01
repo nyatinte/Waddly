@@ -1,0 +1,178 @@
+namespace waddly_store
+
+priv fn test_frame(w: u32, seed: u8) -> waddly_sprite.FrameBitmap {
+    let n = w.to_u64() * w.to_u64() * 4u64
+    let rgba: Vec<u8> = Vec.with_capacity(n)
+    let i: u64 = 0
+    while i < n {
+        let value = if i % 4u64 == 3u64 { 128u8 } else { (seed + (i % 64u64).to_u8()) }
+        rgba.push_byte(value)
+        i += 1
+    }
+    waddly_sprite.FrameBitmap { w, h: w, rgba }
+}
+
+priv fn test_sheet() -> waddly_sprite.SpriteSheet {
+    let frames: Vec<waddly_sprite.FrameBitmap> = Vec.with_capacity(9)
+    for slot in 0..9u8 {
+        frames.push(test_frame(4, slot * 10u8))
+    }
+    waddly_sprite.SpriteSheet {
+        source_dimension: 12,
+        cell_size: 4,
+        frames,
+        working_sheet_png: std.bytes.of_str("synthetic-sheet-bytes"),
+    }
+}
+
+priv fn empty_manifest() -> Manifest {
+    Manifest { idle: Vec.new(), typing: Vec.new(), enter: Vec.new(), sleep: Vec.new() }
+}
+
+priv fn dir_names(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let names: Vec<str> = Vec.new()
+    let entries = std.sys.Fs.list(dir)?
+    for entry in entries {
+        names.push(entry.name.clone())
+    }
+    names
+}
+
+priv fn expect_restored(dir: str) -> RestoredPet needs { std.sys.Fs } fails { StoreError } {
+    let .Some(pet) = restore(dir)? else { fail .InvalidSheet }
+    pet
+}
+
+priv fn write_text_file(dir: str, name: str, text: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(std.path.join(dir, name), text)?
+}
+
+test "frame filename requires exact hyphenated uuid png" {
+    assert is_frame_filename("123e4567-e89b-12d3-a456-426614174000.png")
+    assert is_frame_filename("ABCDEF01-2345-6789-ABCD-EF0123456789.PNG") == false
+    assert is_frame_filename("abcdef01-2345-6789-abcd-ef0123456789.png")
+    assert !is_frame_filename("source-sheet.png")
+    assert !is_frame_filename("manifest.json")
+    assert !is_frame_filename("frame-edits.json")
+    assert !is_frame_filename("123e4567-e89b-12d3-a456-42661417400.png")
+    assert !is_frame_filename("123e4567_e89b-12d3-a456-426614174000.png")
+    assert !is_frame_filename("123e4567-e89b-12d3-a456-426614174000g.png")
+    assert !is_frame_filename("random.png")
+}
+
+test "reconcile treats missing manifest as a no-op" {
+    provide { std.sys.MemFs } {
+        let dir = "/pet"
+        std.sys.Fs.make_dir_all(dir)?
+        let orphan = "123e4567-e89b-12d3-a456-426614174000.png"
+        write_text_file(dir, orphan, "bytes")?
+        assert reconcile_files(dir)?.is_empty()
+        assert std.sys.Fs.exists(std.path.join(dir, orphan))?
+    }
+}
+
+test "reconcile with empty manifest removes orphan frames only" {
+    provide { std.sys.MemFs } {
+        let dir = "/pet"
+        std.sys.Fs.make_dir_all(dir)?
+        commit_manifest(dir, empty_manifest())?
+        let orphan = "123e4567-e89b-12d3-a456-426614174000.png"
+        write_text_file(dir, orphan, "bytes")?
+        write_text_file(dir, "source-sheet.png", "sheet")?
+        write_text_file(dir, "frame-edits.json", "{}")?
+        write_text_file(dir, "notes.txt", "keep")?
+        let removed = reconcile_files(dir)?
+        assert removed.len() == 1 && removed[0] == orphan
+        assert !std.sys.Fs.exists(std.path.join(dir, orphan))?
+        assert std.sys.Fs.exists(std.path.join(dir, "manifest.json"))?
+        assert std.sys.Fs.exists(std.path.join(dir, "source-sheet.png"))?
+        assert std.sys.Fs.exists(std.path.join(dir, "frame-edits.json"))?
+        assert std.sys.Fs.exists(std.path.join(dir, "notes.txt"))?
+    }
+}
+
+test "reconcile refuses corrupt manifest without deleting" {
+    provide { std.sys.MemFs } {
+        let dir = "/pet"
+        std.sys.Fs.make_dir_all(dir)?
+        write_text_file(dir, "manifest.json", "{not valid json")?
+        let orphan = "123e4567-e89b-12d3-a456-426614174000.png"
+        write_text_file(dir, orphan, "bytes")?
+        assert (try reconcile_files(dir)) is .Err(.ManifestUnreadable)
+        assert std.sys.Fs.exists(std.path.join(dir, orphan))?
+    }
+}
+
+test "sample overwrite guard blocks existing pet" {
+    provide { std.sys.MemFs, std.tasks.PoolTasks } {
+        let dir = "/pet"
+        let existing = Manifest {
+            idle: ["123e4567-e89b-12d3-a456-426614174000.png", "123e4567-e89b-12d3-a456-426614174001.png"],
+            typing: Vec.new(),
+            enter: Vec.new(),
+            sleep: Vec.new(),
+        }
+        assert (try stage_and_commit(dir, test_sheet(), .None, .Sample, .Some(existing))) is .Err(.SampleOverwriteBlocked)
+        assert !std.sys.Fs.exists(std.path.join(dir, "manifest.json"))?
+        let empty = empty_manifest()
+        let committed = stage_and_commit(dir, test_sheet(), .None, .Sample, .Some(empty))?
+        assert committed.is_complete()
+    }
+}
+
+test "stage commit restore round trips frames and sidecar" {
+    provide { std.sys.MemFs, std.tasks.PoolTasks } {
+        let dir = "/pet"
+        let sheet = test_sheet()
+        let sides: [i32; 9] = [4, 4, 4, 4, 4, 4, 4, 4, 4]
+        let editing = waddly_editor.SpriteFrameEditing.identity(.Sheet, sides, 4)
+        let adjustment = waddly_editor.FrameAdjustment {
+            crop: waddly_editor.SquareCrop { x: 0, y: 0, size: 4 },
+            offset_x: 1,
+            offset_y: -1,
+        }
+        waddly_editor.set_adjustment(mut editing, 6u8, adjustment)
+        let manifest = stage_and_commit(dir, sheet, .Some(editing.clone()), .UserFile, .None)?
+        assert manifest.is_complete()
+        assert manifest.all_filenames().len() == 9
+        for name in manifest.all_filenames() {
+            assert is_frame_filename(name)
+            assert std.sys.Fs.exists(std.path.join(dir, name))?
+        }
+        assert std.sys.Fs.exists(std.path.join(dir, "source-sheet.png"))?
+        assert std.sys.Fs.exists(std.path.join(dir, "frame-edits.json"))?
+
+        let restored = expect_restored(dir)?
+        assert restored.manifest == manifest
+        assert restored.frames.len() == 9
+        for slot in 0..9u64 {
+            assert restored.frames[slot].w == sheet.frames[slot].w
+            assert restored.frames[slot].h == sheet.frames[slot].h
+            assert restored.frames[slot].fnv_hash() == sheet.frames[slot].fnv_hash()
+        }
+        assert restored.editing == .Some(editing)
+    }
+}
+
+test "reconcile removes only unreferenced uuid png files" {
+    provide { std.sys.MemFs, std.tasks.PoolTasks } {
+        let dir = "/pet"
+        let sheet = test_sheet()
+        let sides: [i32; 9] = [4, 4, 4, 4, 4, 4, 4, 4, 4]
+        let editing = waddly_editor.SpriteFrameEditing.identity(.Sheet, sides, 4)
+        let manifest = stage_and_commit(dir, sheet, .Some(editing), .UserFile, .None)?
+        let orphan = "00000000-0000-0000-0000-000000000000.png"
+        write_text_file(dir, orphan, "orphan")?
+        write_text_file(dir, "notes.txt", "keep")?
+        let removed = reconcile_files(dir)?
+        assert removed.len() == 1 && removed[0] == orphan
+        assert !std.sys.Fs.exists(std.path.join(dir, orphan))?
+        for name in manifest.all_filenames() {
+            assert std.sys.Fs.exists(std.path.join(dir, name))?
+        }
+        assert std.sys.Fs.exists(std.path.join(dir, "source-sheet.png"))?
+        assert std.sys.Fs.exists(std.path.join(dir, "frame-edits.json"))?
+        assert std.sys.Fs.exists(std.path.join(dir, "notes.txt"))?
+        assert dir_names(dir)?.len() == 13
+    }
+}

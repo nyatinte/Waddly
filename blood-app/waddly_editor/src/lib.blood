@@ -1,0 +1,474 @@
+namespace waddly_editor
+
+@derive(Eq, Copy, Show, std.Json)
+pub enum EditMode {
+    Sheet,
+    IndividualFrames,
+}
+
+@derive(Eq, Copy, Show, std.Json)
+pub struct SquareCrop {
+    pub x: i32,
+    pub y: i32,
+    pub size: i32,
+}
+
+@derive(Eq, Copy, Show, std.Json)
+pub struct FrameAdjustment {
+    pub crop: SquareCrop,
+    pub offset_x: i32,
+    pub offset_y: i32,
+}
+
+@derive(Eq, Copy, Show)
+pub enum ResizeHandle {
+    Left,
+    Right,
+    Top,
+    Bottom,
+    TopLeft,
+    TopRight,
+    BottomRight,
+    BottomLeft,
+}
+
+@derive(Eq, Copy, Show)
+pub struct FrameEditGeometry {
+    pub source_side: i32,
+    pub has_cell: bool,
+    pub cell_origin_x: i32,
+    pub cell_origin_y: i32,
+    pub cell_size: i32,
+}
+
+@derive(Eq, std.Json)
+pub struct SpriteFrameEditing {
+    pub mode: EditMode,
+    pub source_sides: Vec<i32>,
+    pub cell_size: i32,
+    pub adjustments: Vec<FrameAdjustment>,
+}
+
+priv fn nominal_cell(g: FrameEditGeometry) -> Option<SquareCrop> {
+    if g.has_cell && g.cell_size > 0 {
+        .Some(SquareCrop { x: g.cell_origin_x, y: g.cell_origin_y, size: g.cell_size })
+    } else {
+        .None
+    }
+}
+
+pub fn minimum_side(g: FrameEditGeometry) -> i32 {
+    let reference = if g.has_cell { g.cell_size } else { g.source_side }
+    let scaled = std.num.max(8, reference / 8)
+    std.num.max(1, std.num.min(g.source_side, scaled))
+}
+
+priv fn effective_minimum_side(g: FrameEditGeometry) -> i32 {
+    if g.source_side > 0 {
+        std.num.max(1, std.num.min(minimum_side(g), g.source_side))
+    } else {
+        1
+    }
+}
+
+pub fn clamp_crop(g: FrameEditGeometry, crop: SquareCrop) -> SquareCrop {
+    if g.source_side <= 0 { return crop }
+    let side = std.num.min(std.num.max(crop.size, effective_minimum_side(g)), g.source_side)
+    let max_origin = g.source_side - side
+    let origin_x = std.num.min(std.num.max(crop.x, 0), max_origin)
+    let origin_y = std.num.min(std.num.max(crop.y, 0), max_origin)
+    SquareCrop { x: origin_x, y: origin_y, size: side }
+}
+
+pub fn move_crop(g: FrameEditGeometry, crop: SquareCrop, dx: i32, dy: i32) -> SquareCrop {
+    clamp_crop(g, SquareCrop { x: crop.x + dx, y: crop.y + dy, size: crop.size })
+}
+
+priv fn axis_factors(handle: ResizeHandle) -> (i32, i32) {
+    match handle {
+        .Left => (-1, 0),
+        .Right => (1, 0),
+        .Top => (0, -1),
+        .Bottom => (0, 1),
+        .TopLeft => (-1, -1),
+        .TopRight => (1, -1),
+        .BottomRight => (1, 1),
+        .BottomLeft => (-1, 1),
+    }
+}
+
+priv fn resize_growth(handle: ResizeHandle, dx: i32, dy: i32) -> i32 {
+    let (horizontal_factor, vertical_factor) = axis_factors(handle)
+    let horizontal = horizontal_factor * dx
+    let vertical = vertical_factor * dy
+    if horizontal_factor == 0 { return vertical }
+    if vertical_factor == 0 { return horizontal }
+    if std.i32.abs(dx) >= std.i32.abs(dy) { horizontal } else { vertical }
+}
+
+pub fn resize_crop(
+    g: FrameEditGeometry,
+    crop: SquareCrop,
+    handle: ResizeHandle,
+    dx: i32,
+    dy: i32,
+) -> SquareCrop {
+    let growth = resize_growth(handle, dx, dy)
+    let new_size = std.num.min(
+        std.num.max(crop.size + growth * 2, effective_minimum_side(g)),
+        g.source_side,
+    )
+    let center_x = 2 * crop.x + crop.size
+    let center_y = 2 * crop.y + crop.size
+    let new_x = (center_x - new_size + 1) / 2
+    let new_y = (center_y - new_size + 1) / 2
+    clamp_crop(g, SquareCrop { x: new_x, y: new_y, size: new_size })
+}
+
+pub fn extends_outside_cell(g: FrameEditGeometry, crop: SquareCrop) -> bool {
+    match nominal_cell(g) {
+        .Some(cell) => {
+            crop.x < cell.x
+                || crop.y < cell.y
+                || crop.x + crop.size > cell.x + cell.size
+                || crop.y + crop.size > cell.y + cell.size
+        }
+        .None => false,
+    }
+}
+
+pub fn clamp_offset(crop: SquareCrop, ox: i32, oy: i32) -> (i32, i32) {
+    let limit = std.num.max(0, crop.size)
+    (
+        std.num.min(std.num.max(ox, -limit), limit),
+        std.num.min(std.num.max(oy, -limit), limit),
+    )
+}
+
+pub fn baseline(_slot: u8, g: FrameEditGeometry) -> FrameAdjustment {
+    match nominal_cell(g) {
+        .Some(cell) => FrameAdjustment { crop: cell, offset_x: 0, offset_y: 0 },
+        .None => FrameAdjustment {
+            crop: SquareCrop { x: 0, y: 0, size: std.num.max(0, g.source_side) },
+            offset_x: 0,
+            offset_y: 0,
+        },
+    }
+}
+
+pub fn normalize_adjustment(g: FrameEditGeometry, adj: FrameAdjustment) -> FrameAdjustment {
+    let crop = clamp_crop(g, adj.crop)
+    let (ox, oy) = clamp_offset(crop, adj.offset_x, adj.offset_y)
+    FrameAdjustment { crop, offset_x: ox, offset_y: oy }
+}
+
+priv fn source_side_at(e: SpriteFrameEditing, slot: u8) -> i32 {
+    let sides = e.source_sides.view_of()
+    let index = slot.to_u64()
+    if index < sides.len() {
+        return std.num.max(0, sides[index])
+    }
+    if e.mode == .Sheet { std.num.max(0, e.cell_size) } else { 0 }
+}
+
+pub fn geometry_for(e: SpriteFrameEditing, slot: u8) -> FrameEditGeometry {
+    match e.mode {
+        .Sheet => {
+            let cell = if e.cell_size > 0 { e.cell_size } else { source_side_at(e, slot) }
+            let side = std.num.max(0, cell)
+            let index = slot.to_i32()
+            FrameEditGeometry {
+                source_side: side * 3,
+                has_cell: true,
+                cell_origin_x: (index % 3) * side,
+                cell_origin_y: (index / 3) * side,
+                cell_size: side,
+            }
+        }
+        .IndividualFrames => FrameEditGeometry {
+            source_side: source_side_at(e, slot),
+            has_cell: false,
+            cell_origin_x: 0,
+            cell_origin_y: 0,
+            cell_size: 0,
+        },
+    }
+}
+
+pub fn adjustment_for(e: SpriteFrameEditing, slot: u8) -> FrameAdjustment {
+    let adjustments = e.adjustments.view_of()
+    let index = slot.to_u64()
+    if index < adjustments.len() {
+        return adjustments[index]
+    }
+    baseline(slot, geometry_for(e, slot))
+}
+
+priv fn canonical_sides(mode: EditMode, sides: [i32], cell_size: i32) -> Vec<i32> {
+    let out: Vec<i32> = Vec.with_capacity(9)
+    if mode == .Sheet && cell_size > 0 {
+        for _ in 0..9u8 {
+            out.push(cell_size)
+        }
+        return out
+    }
+    for i in 0..9u8 {
+        let index = i.to_u64()
+        let value = if index < sides.len() {
+            std.num.max(0, sides[index])
+        } else {
+            std.num.max(0, cell_size)
+        }
+        out.push(value)
+    }
+    out
+}
+
+priv fn canonical_adjustments(
+    e: SpriteFrameEditing,
+    adjustments: [FrameAdjustment],
+) -> Vec<FrameAdjustment> {
+    let out: Vec<FrameAdjustment> = Vec.with_capacity(9)
+    for i in 0..9u8 {
+        let index = i.to_u64()
+        if index < adjustments.len() {
+            out.push(adjustments[index])
+        } else {
+            out.push(baseline(i, geometry_for(e, i)))
+        }
+    }
+    out
+}
+
+pub fn SpriteFrameEditing.identity(
+    mode: EditMode,
+    source_sides: [i32],
+    cell_size: i32,
+) -> SpriteFrameEditing {
+    let sides = canonical_sides(mode, source_sides, cell_size)
+    let e = SpriteFrameEditing {
+        mode,
+        source_sides: sides,
+        cell_size,
+        adjustments: Vec.new(),
+    }
+    let adjustments = canonical_adjustments(e, [])
+    SpriteFrameEditing { adjustments, ..e }
+}
+
+pub fn normalize(e: SpriteFrameEditing) -> SpriteFrameEditing {
+    let adjustments: Vec<FrameAdjustment> = Vec.with_capacity(9)
+    for i in 0..9u8 {
+        let g = geometry_for(e, i)
+        adjustments.push(normalize_adjustment(g, adjustment_for(e, i)))
+    }
+    let sides = canonical_sides(e.mode, e.source_sides.view_of(), e.cell_size)
+    SpriteFrameEditing {
+        mode: e.mode,
+        source_sides: sides,
+        cell_size: e.cell_size,
+        adjustments,
+    }
+}
+
+pub fn is_edited(e: SpriteFrameEditing, slot: u8) -> bool {
+    adjustment_for(e, slot) != baseline(slot, geometry_for(e, slot))
+}
+
+pub fn has_edits(e: SpriteFrameEditing) -> bool {
+    for i in 0..9u8 {
+        if is_edited(e, i) { return true }
+    }
+    false
+}
+
+pub fn set_adjustment(mut e: SpriteFrameEditing, slot: u8, adj: FrameAdjustment) {
+    let canonical = canonical_adjustments(e, e.adjustments.view_of())
+    e.adjustments = canonical
+    let items = e.adjustments.view_of_mut()
+    let index = slot.to_u64()
+    if index < items.len() {
+        items[index] = adj
+    }
+}
+
+pub fn reset_slot(mut e: SpriteFrameEditing, slot: u8) {
+    let adj = baseline(slot, geometry_for(e, slot))
+    set_adjustment(mut e, slot, adj)
+}
+
+pub fn reset_all(mut e: SpriteFrameEditing) {
+    let adjustments: Vec<FrameAdjustment> = Vec.with_capacity(9)
+    for i in 0..9u8 {
+        adjustments.push(baseline(i, geometry_for(e, i)))
+    }
+    e.adjustments = adjustments
+}
+
+priv fn resolved_output_side(canvas_side: u32, capped_output_side: u32) -> u32 {
+    if capped_output_side > 0 && capped_output_side < canvas_side {
+        capped_output_side
+    } else {
+        canvas_side
+    }
+}
+
+pub fn canvas_origin(canvas_side: i32, offset: i32, crop_side: i32, scale: f64) -> i32 {
+    let centered = canvas_side.to_f64() / 2.0 + offset.to_f64() - crop_side.to_f64() / 2.0
+    std.f64.round(centered * scale).to_i32()
+}
+
+@overflow(wrap)
+priv fn floor_div_mod(num: i64, den: i64) -> (i64, i64) {
+    let q = num / den
+    let r = num % den
+    if r < 0i64 { (q - 1i64, r + den) } else { (q, r) }
+}
+
+pub fn render_canvas_into(
+    src_w: u32,
+    src_h: u32,
+    src_rgba: [u8],
+    adj: FrameAdjustment,
+    canvas_side: u32,
+    capped_output_side: u32,
+    mut out_rgba: [u8],
+) -> u32 {
+    if canvas_side == 0 || adj.crop.size <= 0 || src_w == 0 || src_h == 0 { return 0 }
+    let out_side = resolved_output_side(canvas_side, capped_output_side)
+    let out_side_u64 = out_side.to_u64()
+    let out_bytes = out_side_u64 * out_side_u64 * 4
+    let src_bytes = src_w.to_u64() * src_h.to_u64() * 4
+    if out_rgba.len() < out_bytes || src_rgba.len() < src_bytes { return 0 }
+    for i in 0..out_bytes {
+        out_rgba[i] = 0
+    }
+
+    let scale = out_side.to_f64() / canvas_side.to_f64()
+    let content_side = adj.crop.size.to_f64() * scale
+    let origin_x = canvas_origin(canvas_side.to_i32(), adj.offset_x, adj.crop.size, scale)
+    let origin_y = canvas_origin(canvas_side.to_i32(), adj.offset_y, adj.crop.size, scale)
+    let out_side_i32 = out_side.to_i32()
+    let clip_x0 = std.num.max(0, origin_x)
+    let clip_y0 = std.num.max(0, origin_y)
+    let clip_x1 = std.num.min(
+        out_side_i32,
+        std.f64.ceil(origin_x.to_f64() + content_side - 0.5).to_i32(),
+    )
+    let clip_y1 = std.num.min(
+        out_side_i32,
+        std.f64.ceil(origin_y.to_f64() + content_side - 0.5).to_i32(),
+    )
+    if clip_x1 <= clip_x0 || clip_y1 <= clip_y0 { return out_side }
+
+    let max_sx = (src_w - 1u32).to_i64()
+    let max_sy = (src_h - 1u32).to_i64()
+    let src_w_u64 = src_w.to_u64()
+    let crop_x = adj.crop.x.to_i64()
+    let crop_y = adj.crop.y.to_i64()
+    let origin_x_i64 = origin_x.to_i64()
+    let origin_y_i64 = origin_y.to_i64()
+    let clip_w = (clip_x1 - clip_x0).to_i64()
+
+    if out_side == canvas_side {
+        let x_start = clip_x0.to_i64() - origin_x_i64 + crop_x
+        if x_start >= 0i64 && x_start + clip_w <= max_sx + 1i64 {
+            let row_bytes = clip_w.to_u64() * 4u64
+            for dy in clip_y0..clip_y1 {
+                let sy_raw = dy.to_i64() - origin_y_i64 + crop_y
+                let sy = std.num.min(std.num.max(sy_raw, 0i64), max_sy)
+                let src_start = (sy.to_u64() * src_w_u64 + x_start.to_u64()) * 4u64
+                let dst_start = (dy.to_u64() * out_side_u64 + clip_x0.to_u64()) * 4u64
+                std.slice.copy_bytes(
+                    mut out_rgba[dst_start..dst_start + row_bytes],
+                    src_rgba[src_start..src_start + row_bytes],
+                )
+            }
+            return out_side
+        }
+        for dy in clip_y0..clip_y1 {
+            let sy_raw = dy.to_i64() - origin_y_i64 + crop_y
+            let sy = std.num.min(std.num.max(sy_raw, 0i64), max_sy).to_u64()
+            let src_row = sy * src_w_u64 * 4u64
+            let dst_row = dy.to_u64() * out_side_u64 * 4u64
+            for dx in clip_x0..clip_x1 {
+                let sx_raw = dx.to_i64() - origin_x_i64 + crop_x
+                let sx = std.num.min(std.num.max(sx_raw, 0i64), max_sx).to_u64()
+                let src_off = src_row + sx * 4u64
+                let dst_off = dst_row + dx.to_u64() * 4u64
+                out_rgba[dst_off] = src_rgba[src_off]
+                out_rgba[dst_off + 1] = src_rgba[src_off + 1]
+                out_rgba[dst_off + 2] = src_rgba[src_off + 2]
+                out_rgba[dst_off + 3] = src_rgba[src_off + 3]
+            }
+        }
+        return out_side
+    }
+
+    let canvas_i64 = canvas_side.to_i64()
+    let out_i64 = out_side.to_i64()
+    let denom = 2i64 * out_i64
+    let step_num = 2i64 * canvas_i64
+    let step_q = step_num / denom
+    let step_r = step_num % denom
+    let x_num = (2i64 * clip_x0.to_i64() + 1i64 - 2i64 * origin_x_i64) * canvas_i64
+        + 2i64 * crop_x * out_i64
+    let (x_q0, x_r0) = floor_div_mod(x_num, denom)
+    let y_num = (2i64 * clip_y0.to_i64() + 1i64 - 2i64 * origin_y_i64) * canvas_i64
+        + 2i64 * crop_y * out_i64
+    let (y_q, y_r) = floor_div_mod(y_num, denom)
+    for dy in clip_y0..clip_y1 {
+        let sy = std.num.min(std.num.max(y_q, 0i64), max_sy).to_u64()
+        let src_row = sy * src_w_u64 * 4u64
+        let dst_row = dy.to_u64() * out_side_u64 * 4u64
+        let x_q = x_q0
+        let x_r = x_r0
+        for dx in clip_x0..clip_x1 {
+            let sx = std.num.min(std.num.max(x_q, 0i64), max_sx).to_u64()
+            let src_off = src_row + sx * 4u64
+            let dst_off = dst_row + dx.to_u64() * 4u64
+            out_rgba[dst_off] = src_rgba[src_off]
+            out_rgba[dst_off + 1] = src_rgba[src_off + 1]
+            out_rgba[dst_off + 2] = src_rgba[src_off + 2]
+            out_rgba[dst_off + 3] = src_rgba[src_off + 3]
+            x_r += step_r
+            x_q += step_q
+            if x_r >= denom {
+                x_r -= denom
+                x_q += 1i64
+            }
+        }
+        y_r += step_r
+        y_q += step_q
+        if y_r >= denom {
+            y_r -= denom
+            y_q += 1i64
+        }
+    }
+    out_side
+}
+
+pub fn render_canvas(
+    src_w: u32,
+    src_h: u32,
+    src_rgba: [u8],
+    adj: FrameAdjustment,
+    canvas_side: u32,
+    capped_output_side: u32,
+) -> Vec<u8> {
+    if canvas_side == 0 || adj.crop.size <= 0 || src_w == 0 || src_h == 0 { return Vec.new() }
+    let out_side = resolved_output_side(canvas_side, capped_output_side)
+    let bytes = out_side.to_u64() * out_side.to_u64() * 4
+    let out: Vec<u8> = Vec.filled(bytes, 0u8)
+    let side = render_canvas_into(
+        src_w,
+        src_h,
+        src_rgba,
+        adj,
+        canvas_side,
+        capped_output_side,
+        mut out.view_of_mut(),
+    )
+    if side == 0 { return Vec.new() }
+    out
+}

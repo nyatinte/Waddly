@@ -1,0 +1,8 @@
+Package {
+    name: "waddly_sprite"
+    caps: []
+    test_caps: [.Fs, .Scheduler]
+    deps: [
+        Dep { name: "image", source: .Blood }
+    ]
+}

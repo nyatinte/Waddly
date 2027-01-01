@@ -1,0 +1,158 @@
+namespace waddly_engine
+
+@derive(Eq, Copy, Show)
+pub enum Language {
+    En,
+    Ja,
+}
+
+@derive(Eq, Copy, Show)
+pub enum CharacterStyle {
+    PixelArt,
+    HandDrawn,
+    Iconic,
+    RetroCartoon,
+    Anime,
+    PaperCutout,
+}
+
+pub fn CharacterStyle.all() -> [CharacterStyle; 6] {
+    [.PixelArt, .HandDrawn, .Iconic, .RetroCartoon, .Anime, .PaperCutout]
+}
+
+pub fn CharacterStyle.slug(s: CharacterStyle) -> str {
+    match s {
+        .PixelArt => "pixel-art",
+        .HandDrawn => "hand-drawn",
+        .Iconic => "iconic",
+        .RetroCartoon => "retro-cartoon",
+        .Anime => "anime",
+        .PaperCutout => "paper-cutout",
+    }
+}
+
+pub fn CharacterStyle.display_name(s: CharacterStyle, lang: Language) -> str {
+    match (s, lang) {
+        (.PixelArt, .En) => "Pixel Art",
+        (.PixelArt, .Ja) => "ピクセルアート",
+        (.HandDrawn, .En) => "Hand-Drawn",
+        (.HandDrawn, .Ja) => "手描き",
+        (.Iconic, .En) => "Iconic",
+        (.Iconic, .Ja) => "ミニマル",
+        (.RetroCartoon, .En) => "Retro Cartoon",
+        (.RetroCartoon, .Ja) => "レトロカートゥーン",
+        (.Anime, .En) => "Anime",
+        (.Anime, .Ja) => "アニメ",
+        (.PaperCutout, .En) => "Paper Cutout",
+        (.PaperCutout, .Ja) => "切り絵",
+    }
+}
+
+@derive(Eq, Copy, Show)
+pub enum GenerationInput {
+    Text,
+    ReferenceImage,
+    ImageAndText,
+}
+
+pub fn GenerationInput.guidance(i: GenerationInput, lang: Language) -> str {
+    match (i, lang) {
+        (.Text, .En) => "Describe your character below. Waddly puts that description on the first line of the prompt.",
+        (.Text, .Ja) => "下にキャラクターを説明してください。その説明がプロンプトの1行目に入ります。",
+        (.ReferenceImage, .En) => "Describe your character below, then attach a reference image in ChatGPT along with the prompt.",
+        (.ReferenceImage, .Ja) => "下にキャラクターを説明し、ChatGPTでプロンプトと一緒に参考画像を添付してください。",
+        (.ImageAndText, .En) => "Describe what to keep from the image below, then attach the image in ChatGPT along with the prompt.",
+        (.ImageAndText, .Ja) => "画像で残したい特徴を下に説明し、ChatGPTでプロンプトと一緒に画像を添付してください。",
+    }
+}
+
+pub fn extract_fenced_block(markdown: str, kind: str) -> Option<str> {
+    let marker = "```"
+    marker.push(kind)
+    marker.push("\n")
+    let .Some(start) = find_opt(markdown, marker, 0u64) else { return .None }
+    let body_start = start + marker.len()
+    let .Some(end) = find_opt(markdown, "\n```", body_start) else { return .None }
+    if find_opt(markdown, marker, body_start).is_some() {
+        return .None
+    }
+    let body = markdown[body_start..end].trim()
+    if body.is_empty() {
+        .None
+    } else {
+        .Some(body)
+    }
+}
+
+pub fn normalize_character(raw: str) -> str {
+    let out = ""
+    let count: u64 = 0u64
+    let pending_space = false
+    for c: u32 in raw.chars() {
+        if is_whitespace_scalar(c) {
+            if count > 0u64 {
+                pending_space = true
+            }
+        } else {
+            if pending_space {
+                if count >= 500u64 {
+                    break
+                }
+                out.push(" ")
+                count += 1u64
+                pending_space = false
+            }
+            if count >= 500u64 {
+                break
+            }
+            std.text.push_scalar(mut out, c)
+            count += 1u64
+        }
+    }
+    out
+}
+
+pub fn compose_prompt(contract_md: str, style_md: str, character: str) -> Option<str> {
+    let .Some(template) = extract_fenced_block(contract_md, "text") else { return .None }
+    let .Some(default_character) = extract_fenced_block(contract_md, "character") else { return .None }
+    let .Some(style_guidance) = extract_fenced_block(style_md, "text") else { return .None }
+    let slot_marker = "{{character}}"
+    let .Some(slot) = find_opt(template, slot_marker, 0u64) else { return .None }
+    let described = normalize_character(character)
+    let line = if described.is_empty() { default_character } else { described }
+    let out = ""
+    out.push(template[0u64..slot])
+    out.push(line)
+    out.push(template[slot + slot_marker.len()..template.len()])
+    out.push("\n\n")
+    out.push(style_guidance)
+    .Some(out)
+}
+
+pub fn build_chatgpt_url(prompt: str) -> str {
+    let url = "https://chatgpt.com/?q="
+    std.enc.push_percent(mut url, prompt, std.enc.PercentSet.Component)
+    url
+}
+
+priv fn is_whitespace_scalar(c: u32) -> bool {
+    c == 0x20u32 ||
+        (c >= 0x09u32 && c <= 0x0Du32) ||
+        c == 0x85u32 ||
+        c == 0xA0u32 ||
+        c == 0x1680u32 ||
+        (c >= 0x2000u32 && c <= 0x200Au32) ||
+        c == 0x2028u32 ||
+        c == 0x2029u32 ||
+        c == 0x202Fu32 ||
+        c == 0x205Fu32 ||
+        c == 0x3000u32
+}
+
+priv fn find_opt(s: str, needle: str, from: u64) -> Option<u64> {
+    try {
+        .Some(s.find_from(needle, from)?)
+    } catch {
+        NotFound { .. } => .None
+    }
+}

@@ -1,0 +1,317 @@
+namespace waddly_store
+
+@derive(Eq, Copy, Show)
+pub enum StoreError {
+    Io,
+    ManifestUnreadable,
+    CommitFailed,
+    MemoryBudgetExceeded,
+    CleanupFailed,
+    SampleOverwriteBlocked,
+    InvalidSheet,
+}
+
+@derive(Eq, Copy, Show)
+pub enum CommitSource {
+    UserFile,
+    Sample,
+}
+
+@derive(Eq, std.Json)
+pub struct Manifest {
+    pub idle: Vec<str>,
+    pub typing: Vec<str>,
+    pub enter: Vec<str>,
+    pub sleep: Vec<str>,
+}
+
+pub fn Manifest.is_empty(m: Manifest) -> bool {
+    m.idle.is_empty() && m.typing.is_empty() && m.enter.is_empty() && m.sleep.is_empty()
+}
+
+pub fn Manifest.all_filenames(m: Manifest) -> Vec<str> {
+    let out: Vec<str> = Vec.with_capacity(9)
+    for name in m.idle {
+        out.push(name.clone())
+    }
+    for name in m.typing {
+        out.push(name.clone())
+    }
+    for name in m.enter {
+        out.push(name.clone())
+    }
+    for name in m.sleep {
+        out.push(name.clone())
+    }
+    out
+}
+
+pub fn Manifest.is_complete(m: Manifest) -> bool {
+    if m.idle.len() != 2 || m.typing.len() != 4 || m.enter.len() != 1 || m.sleep.len() != 2 {
+        return false
+    }
+    for name in m.all_filenames() {
+        if name.is_empty() { return false }
+    }
+    true
+}
+
+@derive(Eq, std.Json)
+pub struct FrameEditsSidecar {
+    pub frame_files: Manifest,
+    pub editing: waddly_editor.SpriteFrameEditing,
+}
+
+pub struct RestoredPet {
+    pub manifest: Manifest,
+    pub frames: Vec<waddly_sprite.FrameBitmap>,
+    pub editing: Option<waddly_editor.SpriteFrameEditing>,
+}
+
+priv fn is_hex_digit(b: u8) -> bool {
+    (b >= 48u8 && b <= 57u8) || (b >= 65u8 && b <= 70u8) || (b >= 97u8 && b <= 102u8)
+}
+
+pub fn is_frame_filename(name: str) -> bool {
+    if name.len() != 40 || !name.ends_with(".png") { return false }
+    for i in 0..36u64 {
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if name.byte(i) != 45u8 { return false }
+        } else if !is_hex_digit(name.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn push_hex(mut out: str, value: u64, digits: u64) {
+    let i: u64 = 0
+    while i < digits {
+        let shift = (digits - 1 - i) * 4
+        let nibble = (value >> shift) & 0xF
+        let digit = std.enc.hex_digit_lower(nibble)
+        if digit < 128u8 { std.text.push_byte(mut out, digit) }
+        i += 1
+    }
+}
+
+@overflow(wrap)
+priv fn mix64(x: u64) -> u64 {
+    let z = x + 0x9E3779B97F4A7C15u64
+    let z2 = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9u64
+    let z3 = (z2 ^ (z2 >> 27)) * 0x94D049BB133111EBu64
+    z3 ^ (z3 >> 31)
+}
+
+@overflow(wrap)
+priv fn frame_filename(frame: view waddly_sprite.FrameBitmap, slot: u64) -> str {
+    let seed = slot + 1u64
+    let h1 = mix64(frame.fnv_hash() ^ (seed * 0x9E3779B97F4A7C15u64))
+    let h2 = mix64(h1 ^ (seed * 0xD6E8FEB86659FD93u64))
+    let out = ""
+    push_hex(mut out, h1 >> 32, 8)
+    out.push("-")
+    push_hex(mut out, (h1 >> 16) & 0xFFFF, 4)
+    out.push("-")
+    push_hex(mut out, h1 & 0xFFFF, 4)
+    out.push("-")
+    push_hex(mut out, h2 >> 48, 4)
+    out.push("-")
+    push_hex(mut out, h2 & 0xFFFF_FFFF_FFFF, 12)
+    out.push(".png")
+    out
+}
+
+pub fn read_manifest(dir: str) -> Option<Manifest> needs { std.sys.Fs } fails { StoreError } {
+    let path = std.path.join(dir, "manifest.json")
+    let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => fail .Io }
+    if !exists { return .None }
+    let text = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } => fail .ManifestUnreadable,
+        std.Malformed { .. } => fail .ManifestUnreadable,
+    }
+    let manifest = try { std.json.decode<Manifest>(text)? } catch {
+        std.json.Bad { .. } => fail .ManifestUnreadable,
+    }
+    .Some(manifest)
+}
+
+priv fn commit_bytes_atomic(
+    dir: str,
+    leaf: str,
+    tmp_leaf: str,
+    bytes: [u8],
+) needs { std.sys.Fs } fails { StoreError } {
+    let path = std.path.join(dir, leaf)
+    let tmp = std.path.join(dir, tmp_leaf)
+    try { std.sys.Fs.write(tmp, bytes.to_vec())? } catch { std.sys.IoError { .. } => fail .CommitFailed }
+    try { std.sys.Fs.rename(tmp, path)? } catch { std.sys.IoError { .. } => {
+        try { std.sys.Fs.remove(tmp)? } catch { std.sys.IoError { .. } => fail .CommitFailed }
+        fail .CommitFailed
+    } }
+}
+
+pub fn commit_manifest(dir: str, m: Manifest) needs { std.sys.Fs } fails { StoreError } {
+    try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { .. } => fail .CommitFailed }
+    let json = std.json.encode(m)
+    commit_bytes_atomic(dir, "manifest.json", ".manifest.json.tmp", std.bytes.of_str(json))?
+}
+
+priv fn rollback(dir: str, created: Vec<str>) needs { std.sys.Fs } fails { StoreError } {
+    let failed = false
+    for name in created {
+        let path = std.path.join(dir, name)
+        try { std.sys.Fs.remove(path)? } catch { std.sys.IoError { .. } => { failed = true } }
+    }
+    if failed { fail .CleanupFailed }
+}
+
+priv fn stage_inner(
+    dir: str,
+    sheet: waddly_sprite.SpriteSheet,
+    editing: Option<waddly_editor.SpriteFrameEditing>,
+    mut created: Vec<str>,
+) -> Manifest needs { std.sys.Fs, std.tasks.Tasks } fails { StoreError } {
+    if sheet.frames.len() != 9 { fail .InvalidSheet }
+    try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { .. } => fail .CommitFailed }
+
+    let frames = sheet.frames.view_of()
+    let names: Vec<str> = Vec.with_capacity(9)
+    for slot in 0..9u64 {
+        names.push(frame_filename(frames[slot], slot))
+    }
+
+    let idle: Vec<str> = Vec.with_capacity(2)
+    let typing: Vec<str> = Vec.with_capacity(4)
+    let enter: Vec<str> = Vec.with_capacity(1)
+    let sleep: Vec<str> = Vec.with_capacity(2)
+    for slot in 0..9u64 {
+        let name = names[slot].clone()
+        match slot {
+            0 | 1 => idle.push(name),
+            2 | 3 | 4 | 5 => typing.push(name),
+            6 => enter.push(name),
+            _ => sleep.push(name),
+        }
+    }
+    let manifest = Manifest { idle, typing, enter, sleep }
+
+    let encoded = try { waddly_sprite.encode_all_frames_par(frames)? } catch {
+        _ => fail .CommitFailed,
+    }
+
+    for slot in 0..9u64 {
+        let name = names[slot].clone()
+        let path = std.path.join(dir, name)
+        let existed = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => fail .CommitFailed }
+        if !existed { created.push(name.clone()) }
+        try { std.sys.Fs.write(path, encoded[slot].clone())? } catch { std.sys.IoError { .. } => fail .CommitFailed }
+    }
+
+    match editing {
+        .Some(e) => {
+            let sheet_path = std.path.join(dir, "source-sheet.png")
+            let sheet_existed = try { std.sys.Fs.exists(sheet_path)? } catch {
+                std.sys.IoError { .. } => fail .CommitFailed,
+            }
+            if !sheet_existed { created.push("source-sheet.png") }
+            try { std.sys.Fs.write(sheet_path, sheet.working_sheet_png)? } catch {
+                std.sys.IoError { .. } => fail .CommitFailed,
+            }
+            let sidecar = FrameEditsSidecar { frame_files: manifest.clone(), editing: e.clone() }
+            let sidecar_json = std.json.encode(sidecar)
+            let sidecar_path = std.path.join(dir, "frame-edits.json")
+            let sidecar_existed = try { std.sys.Fs.exists(sidecar_path)? } catch {
+                std.sys.IoError { .. } => fail .CommitFailed,
+            }
+            if !sidecar_existed { created.push("frame-edits.json") }
+            commit_bytes_atomic(dir, "frame-edits.json", ".frame-edits.json.tmp", std.bytes.of_str(sidecar_json))?
+        }
+        .None => {},
+    }
+
+    commit_manifest(dir, manifest)?
+    manifest
+}
+
+pub fn stage_and_commit(
+    dir: str,
+    sheet: waddly_sprite.SpriteSheet,
+    editing: Option<waddly_editor.SpriteFrameEditing>,
+    source: CommitSource,
+    existing_committed: Option<Manifest>,
+) -> Manifest needs { std.sys.Fs, std.tasks.Tasks } fails { StoreError } {
+    if source == .Sample {
+        if existing_committed is .Some(existing) && !existing.is_empty() {
+            fail .SampleOverwriteBlocked
+        }
+    }
+    if !waddly_sprite.is_within_memory_budget(sheet) { fail .MemoryBudgetExceeded }
+    let created: Vec<str> = Vec.new()
+    try {
+        let manifest = stage_inner(dir, sheet, editing, mut created)?
+        manifest
+    } catch {
+        error => {
+            try { rollback(dir, created)? } catch { _ => fail .CleanupFailed }
+            fail error
+        }
+    }
+}
+
+pub fn reconcile_files(dir: str) -> Vec<str> needs { std.sys.Fs } fails { StoreError } {
+    let manifest = match read_manifest(dir)? {
+        .Some(m) => m,
+        .None => return Vec.new(),
+    }
+    let referenced = Set.new<str>()
+    for name in manifest.all_filenames() {
+        referenced.insert(name.clone())
+    }
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => fail .Io }
+    let removed: Vec<str> = Vec.new()
+    for entry in entries {
+        let name = entry.name
+        if entry.kind == .File && is_frame_filename(name) && !referenced.contains(name) {
+            let path = std.path.join(dir, name)
+            try { std.sys.Fs.remove(path)? } catch { std.sys.IoError { .. } => fail .CleanupFailed }
+            removed.push(name.clone())
+        }
+    }
+    removed
+}
+
+pub fn restore(dir: str) -> Option<RestoredPet> needs { std.sys.Fs } fails { StoreError } {
+    let manifest = match read_manifest(dir)? {
+        .Some(m) => m,
+        .None => return .None,
+    }
+    let frames: Vec<waddly_sprite.FrameBitmap> = Vec.with_capacity(9)
+    for name in manifest.all_filenames() {
+        let path = std.path.join(dir, name)
+        let bytes = try { std.sys.Fs.read(path)? } catch { std.sys.IoError { .. } => fail .Io }
+        let frame = try { waddly_sprite.decode_single_frame(bytes)? } catch {
+            _ => fail .InvalidSheet,
+        }
+        frames.push(frame)
+    }
+    let sidecar_path = std.path.join(dir, "frame-edits.json")
+    let sidecar_exists = try { std.sys.Fs.exists(sidecar_path)? } catch { std.sys.IoError { .. } => fail .Io }
+    let editing: Option<waddly_editor.SpriteFrameEditing> = if sidecar_exists {
+        let text = try { std.sys.Fs.read_text(sidecar_path)? } catch {
+            std.sys.IoError { .. } => fail .ManifestUnreadable,
+            std.Malformed { .. } => fail .ManifestUnreadable,
+        }
+        let sidecar = try { std.json.decode<FrameEditsSidecar>(text)? } catch {
+            std.json.Bad { .. } => fail .ManifestUnreadable,
+        }
+        if sidecar.frame_files == manifest {
+            .Some(sidecar.editing)
+        } else {
+            .None
+        }
+    } else {
+        .None
+    }
+    .Some(RestoredPet { manifest, frames, editing })
+}

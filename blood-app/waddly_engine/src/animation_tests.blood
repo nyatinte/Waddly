@@ -1,0 +1,259 @@
+namespace waddly_engine
+
+test "timing constants match Waddly" {
+    assert TYPING_TO_IDLE_NS == 2_500_000_000u64
+    assert IDLE_TO_SLEEP_NS == 25_000_000_000u64
+    assert SLEEP_TO_FROZEN_NS == 325_000_000_000u64
+    assert TYPING_CADENCE_NS == 75_000_000u64
+    assert ENTER_HOLD_NS == 580_000_000u64
+    assert BLINK_HOLD_NS == 160_000_000u64
+    assert BLINK_MIN_NS == 4_000_000_000u64
+    assert BLINK_MAX_NS == 8_000_000_000u64
+    assert SLEEP_TICK_NS == 1_500_000_000u64
+}
+
+test "enter key codes are classified and discarded" {
+    assert is_enter_key_code(36u16)
+    assert is_enter_key_code(76u16)
+    assert !is_enter_key_code(0u16)
+    assert !is_enter_key_code(13u16)
+    assert !is_enter_key_code(49u16)
+}
+
+test "phase_after uses exact boundaries" {
+    assert PetEngine.phase_after(0u64) == .Typing
+    assert PetEngine.phase_after(TYPING_TO_IDLE_NS - 1u64) == .Typing
+    assert PetEngine.phase_after(TYPING_TO_IDLE_NS) == .Idle
+    assert PetEngine.phase_after(IDLE_TO_SLEEP_NS - 1u64) == .Idle
+    assert PetEngine.phase_after(IDLE_TO_SLEEP_NS) == .Sleeping
+    assert PetEngine.phase_after(SLEEP_TO_FROZEN_NS - 1u64) == .Sleeping
+    assert PetEngine.phase_after(SLEEP_TO_FROZEN_NS) == .Frozen
+}
+
+test "new engine starts idle at slot 0 with a 4 to 8 second blink" {
+    let base = 10_000_000_000u64
+    let e = PetEngine.new(base)
+    assert e.phase == .Idle
+    assert e.current_slot == 0u8
+    assert e.last_input_ns == base - TYPING_TO_IDLE_NS
+    assert e.motion == .Weak
+    assert e.breathing_enabled
+    assert !e.paused
+    assert e.next_blink_ns >= base + BLINK_MIN_NS
+    assert e.next_blink_ns <= base + BLINK_MAX_NS
+}
+
+test "blink schedule is deterministic" {
+    let a = PetEngine.new(123_456_789u64)
+    let b = PetEngine.new(123_456_789u64)
+    assert a.next_blink_ns == b.next_blink_ns
+    assert a.rng_state == b.rng_state
+}
+
+test "enter shows impact slot then returns to typing slot 2" {
+    let base = 10_000_000_000u64
+    let e = PetEngine.new(base)
+    let hit = PetEngine.on_key_code(mut e, 36u16, base)
+    assert hit.phase == .Typing
+    assert hit.frame_slot == 6u8
+    assert hit.effect == VisualEffect.EnterImpact
+    assert hit.changed_frame
+    assert hit.next_wake_ns == Option.Some(base + ENTER_HOLD_NS)
+
+    let early = PetEngine.tick(mut e, base + ENTER_HOLD_NS - 1u64)
+    assert early.frame_slot == 6u8
+    assert !early.changed_frame
+
+    let done = PetEngine.tick(mut e, base + ENTER_HOLD_NS)
+    assert done.phase == .Typing
+    assert done.frame_slot == 2u8
+    assert done.changed_frame
+    assert done.next_wake_ns == Option.Some(base + TYPING_TO_IDLE_NS)
+}
+
+test "keypad enter also triggers the enter impact" {
+    let base = 10_000_000_000u64
+    let e = PetEngine.new(base)
+    let hit = PetEngine.on_key_code(mut e, 76u16, base)
+    assert hit.frame_slot == 6u8
+    assert hit.effect == VisualEffect.EnterImpact
+}
+
+test "typing advances 2..5 on the 75ms cadence and wraps" {
+    let base = 10_000_000_000u64
+    let e = PetEngine.new(base)
+    let first = PetEngine.on_key_code(mut e, 1u16, base)
+    assert first.phase == .Typing
+    assert first.frame_slot == 2u8
+    assert first.effect == VisualEffect.TypeBounce { amplitude: 5.0 }
+    assert first.changed_frame
+    assert first.next_wake_ns == Option.Some(base + TYPING_TO_IDLE_NS)
+
+    let too_soon = PetEngine.on_key_code(mut e, 1u16, base + TYPING_CADENCE_NS - 1u64)
+    assert too_soon.frame_slot == 2u8
+    assert too_soon.effect == VisualEffect.None
+    assert !too_soon.changed_frame
+
+    let second = PetEngine.on_key_code(mut e, 1u16, base + TYPING_CADENCE_NS)
+    assert second.frame_slot == 3u8
+    assert second.changed_frame
+
+    let third = PetEngine.on_key_code(mut e, 1u16, base + 2u64 * TYPING_CADENCE_NS)
+    assert third.frame_slot == 4u8
+
+    let fourth = PetEngine.on_key_code(mut e, 1u16, base + 3u64 * TYPING_CADENCE_NS)
+    assert fourth.frame_slot == 5u8
+
+    let wrapped = PetEngine.on_key_code(mut e, 1u16, base + 4u64 * TYPING_CADENCE_NS)
+    assert wrapped.frame_slot == 2u8
+    assert wrapped.changed_frame
+}
+
+test "non-enter key interrupts an enter reaction and advances typing" {
+    let base = 10_000_000_000u64
+    let e = PetEngine.new(base)
+    let _ = PetEngine.on_key_code(mut e, 36u16, base)
+    let next = PetEngine.on_key_code(mut e, 1u16, base + 10_000_000u64)
+    assert next.phase == .Typing
+    assert next.frame_slot == 2u8
+    assert next.effect == VisualEffect.TypeBounce { amplitude: 5.0 }
+    assert next.changed_frame
+    assert next.next_wake_ns == Option.Some(base + 10_000_000u64 + TYPING_TO_IDLE_NS)
+}
+
+test "tick advances typing to idle to sleeping to frozen" {
+    let base = 10_000_000_000u64
+    let e = PetEngine.new(base)
+    let _ = PetEngine.on_key_event(mut e, false, base)
+
+    let still_typing = PetEngine.tick(mut e, base + TYPING_TO_IDLE_NS - 1u64)
+    assert still_typing.phase == .Typing
+
+    let idle = PetEngine.tick(mut e, base + TYPING_TO_IDLE_NS)
+    assert idle.phase == .Idle
+    assert idle.frame_slot == 0u8
+    assert idle.effect == VisualEffect.IdleBreathe
+    assert idle.changed_frame
+
+    let sleep_at = base + IDLE_TO_SLEEP_NS
+    let sleeping = PetEngine.tick(mut e, sleep_at)
+    assert sleeping.phase == .Sleeping
+    assert sleeping.frame_slot == 7u8
+    assert sleeping.effect == VisualEffect.SleepBreathe
+    assert sleeping.next_wake_ns == Option.Some(sleep_at + SLEEP_TICK_NS)
+
+    let sleep_frame = PetEngine.tick(mut e, sleep_at + SLEEP_TICK_NS)
+    assert sleep_frame.phase == .Sleeping
+    assert sleep_frame.frame_slot == 8u8
+    assert sleep_frame.changed_frame
+
+    let sleep_back = PetEngine.tick(mut e, sleep_at + 2u64 * SLEEP_TICK_NS)
+    assert sleep_back.frame_slot == 7u8
+    assert sleep_back.changed_frame
+
+    let frozen = PetEngine.tick(mut e, base + SLEEP_TO_FROZEN_NS)
+    assert frozen.phase == .Frozen
+    assert frozen.frame_slot == 8u8
+    assert frozen.effect == VisualEffect.ClearAll
+    assert frozen.next_wake_ns.is_none()
+    assert frozen.changed_frame
+}
+
+test "idle blinks between slots 0 and 1 and reschedules" {
+    let base = 10_000_000_000u64
+    let e = PetEngine.new(base)
+    let first = e.next_blink_ns
+    assert first >= base + BLINK_MIN_NS
+    assert first <= base + BLINK_MAX_NS
+
+    let before = PetEngine.tick(mut e, first - 1u64)
+    assert before.frame_slot == 0u8
+    assert before.next_wake_ns == Option.Some(first)
+
+    let blink = PetEngine.tick(mut e, first)
+    assert blink.frame_slot == 1u8
+    assert blink.changed_frame
+    assert blink.next_wake_ns == Option.Some(first + BLINK_HOLD_NS)
+
+    let open = PetEngine.tick(mut e, first + BLINK_HOLD_NS)
+    assert open.frame_slot == 0u8
+    assert open.changed_frame
+    assert e.next_blink_ns >= first + BLINK_HOLD_NS + BLINK_MIN_NS
+    assert e.next_blink_ns <= first + BLINK_HOLD_NS + BLINK_MAX_NS
+}
+
+test "pausing clears effects and ignores keys until resumed" {
+    let base = 10_000_000_000u64
+    let e = PetEngine.new(base)
+    let paused = PetEngine.set_paused(mut e, true, base)
+    assert paused.effect == VisualEffect.ClearAll
+    assert paused.next_wake_ns.is_none()
+    assert paused.phase == .Idle
+    assert !paused.changed_frame
+
+    let ignored = PetEngine.on_key_event(mut e, false, base + 1_000_000_000u64)
+    assert !ignored.changed_frame
+    assert ignored.frame_slot == 0u8
+    assert ignored.phase == .Idle
+    assert ignored.next_wake_ns.is_none()
+
+    let ignored_tick = PetEngine.tick(mut e, base + 30_000_000_000u64)
+    assert ignored_tick.phase == .Idle
+    assert !ignored_tick.changed_frame
+    assert ignored_tick.next_wake_ns.is_none()
+
+    let resume_at = base + 30_000_000_000u64
+    let resumed = PetEngine.set_paused(mut e, false, resume_at)
+    assert resumed.phase == .Typing
+    assert resumed.frame_slot == 2u8
+    assert resumed.changed_frame
+    assert resumed.next_wake_ns == Option.Some(resume_at + TYPING_TO_IDLE_NS)
+}
+
+test "typing motion and reduce motion shape effects" {
+    let base = 10_000_000_000u64
+
+    let strong = PetEngine.new(base)
+    strong.motion = .Strong
+    let strong_hit = PetEngine.on_key_event(mut strong, false, base)
+    assert strong_hit.effect == VisualEffect.TypeBounce { amplitude: 10.0 }
+
+    let off = PetEngine.new(base)
+    off.motion = .Off
+    let off_hit = PetEngine.on_key_event(mut off, false, base)
+    assert off_hit.effect == VisualEffect.None
+
+    let reduced = PetEngine.new(base)
+    reduced.reduce_motion = true
+    let reduced_hit = PetEngine.on_key_event(mut reduced, false, base)
+    assert reduced_hit.effect == VisualEffect.None
+
+    let quiet = PetEngine.new(base)
+    quiet.breathing_enabled = false
+    let _ = PetEngine.on_key_event(mut quiet, false, base)
+    let quiet_idle = PetEngine.tick(mut quiet, base + TYPING_TO_IDLE_NS)
+    assert quiet_idle.phase == .Idle
+    assert quiet_idle.effect == VisualEffect.None
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+fn engine_hot_loop(base: u64) -> u64 {
+    let e = PetEngine.new(base)
+    let acc = 0u64
+    loop (i: u64 = 0u64) {
+        if i >= 1000u64 {
+            break acc
+        }
+        let now = base + i * 10_000_000u64
+        let key = if i % 2u64 == 0u64 { 36u16 } else { 1u16 }
+        let a = PetEngine.on_key_code(mut e, key, now)
+        let b = PetEngine.tick(mut e, now + 1_000_000u64)
+        acc = acc + a.frame_slot.to_u64() + b.frame_slot.to_u64()
+        continue(i + 1u64)
+    }
+}
+
+test "hot loop performs zero heap allocations and buffer copies" {
+    let total = engine_hot_loop(1_000_000_000u64)
+    assert total > 0u64
+}

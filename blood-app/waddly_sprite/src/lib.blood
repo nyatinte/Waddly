@@ -1,0 +1,309 @@
+namespace waddly_sprite
+
+pub const MAX_FILE_SIZE: u64 = 20 * 1024 * 1024
+pub const MAX_SOURCE_DIMENSION: u32 = 4096
+pub const MAX_WORKING_CELL: u32 = 1024
+pub const MAX_WORKING_SHEET: u32 = 3072
+pub const PREVIEW_MAX_SIDE: u32 = 480
+pub const THUMBNAIL_MAX_SIDE: u32 = 128
+pub const MAX_RESIDENT_BYTES: u64 = 40 * 1024 * 1024
+pub const FRAME_OVERHEAD_BYTES: u64 = 192 * 1024
+
+@derive(Eq, Copy, Show)
+pub enum ValidationError {
+    NotPng,
+    Unreadable,
+    FileTooLarge,
+    NotSquare,
+    GridNotDivisible,
+    DimensionTooLarge,
+    NoTransparency,
+    FrameExtractionFailed,
+    MemoryBudgetExceeded,
+}
+
+@derive(Eq, Copy, Show)
+pub enum Category { Idle, Typing, Enter, Sleep }
+
+pub fn Category.as_str(c: Category) -> str {
+    match c {
+        .Idle => "idle",
+        .Typing => "typing",
+        .Enter => "enter",
+        .Sleep => "sleep",
+    }
+}
+
+pub fn Category.all() -> [Category; 4] {
+    [.Idle, .Typing, .Enter, .Sleep]
+}
+
+pub fn slot_category(slot: u8) -> Category {
+    match slot {
+        0 | 1 => .Idle,
+        2 | 3 | 4 | 5 => .Typing,
+        6 => .Enter,
+        _ => .Sleep,
+    }
+}
+
+pub fn category_count(cat: Category) -> u64 {
+    match cat {
+        .Idle => 2,
+        .Typing => 4,
+        .Enter => 1,
+        .Sleep => 2,
+    }
+}
+
+priv fn category_offset(cat: Category) -> u64 {
+    match cat {
+        .Idle => 0,
+        .Typing => 2,
+        .Enter => 6,
+        .Sleep => 7,
+    }
+}
+
+pub struct FrameBitmap {
+    pub w: u32,
+    pub h: u32,
+    pub rgba: Vec<u8>,
+}
+
+pub fn FrameBitmap.raw_bytes(f: FrameBitmap) -> u64 {
+    f.w.to_u64() * f.h.to_u64() * 4
+}
+
+@overflow(wrap)
+pub fn FrameBitmap.fnv_hash(f: FrameBitmap) -> u64 {
+    let hash: u64 = 14_695_981_039_346_656_037
+    let prime: u64 = 1_099_511_628_211
+    for b in f.rgba.view_of() {
+        hash = (hash ^ b.to_u64()) * prime
+    }
+    hash
+}
+
+pub struct SpriteSheet {
+    pub source_dimension: u32,
+    pub cell_size: u32,
+    pub frames: Vec<FrameBitmap>,
+    pub working_sheet_png: Vec<u8>,
+}
+
+pub fn estimated_resident_bytes(s: SpriteSheet) -> u64 {
+    let total: u64 = 0
+    for f in s.frames {
+        total += f.raw_bytes() + FRAME_OVERHEAD_BYTES
+    }
+    total
+}
+
+pub fn exact_pixel_bytes(s: SpriteSheet) -> u64 {
+    let total: u64 = 0
+    for f in s.frames {
+        total += f.raw_bytes()
+    }
+    total
+}
+
+pub fn is_within_memory_budget(s: SpriteSheet) -> bool {
+    estimated_resident_bytes(s) <= MAX_RESIDENT_BYTES
+}
+
+pub fn frame_for_category(s: SpriteSheet, cat: Category, idx: u64) -> view FrameBitmap {
+    let i = category_offset(cat) + idx % category_count(cat)
+    s.frames[i]
+}
+
+priv fn decode_image(data: [u8], caps: image.Caps) -> image.Image fails { ValidationError } {
+    match try image.decode(data, caps) {
+        .Ok(img) => img,
+        .Err(_) => fail .Unreadable,
+    }
+}
+
+priv fn encode_image(img: image.Image) -> Vec<u8> fails { ValidationError } {
+    match try image.png.encode(img) {
+        .Ok(bytes) => bytes,
+        .Err(_) => fail .FrameExtractionFailed,
+    }
+}
+
+priv fn resize_image(img: image.Image, out_w: u32, out_h: u32) -> image.Image fails { ValidationError } {
+    match try image.resize(img, out_w, out_h) {
+        .Ok(resized) => resized,
+        .Err(_) => fail .FrameExtractionFailed,
+    }
+}
+
+priv fn bitmap_from_image(move img: image.Image) -> FrameBitmap {
+    FrameBitmap { w: img.w, h: img.h, rgba: img.pixels }
+}
+
+priv fn image_from_bitmap(frame: view FrameBitmap) -> image.Image {
+    image.Image { w: frame.w, h: frame.h, pixels: frame.rgba.clone() }
+}
+
+priv fn validate_header(data: [u8]) -> image.Header fails { ValidationError } {
+    if data.len() > MAX_FILE_SIZE { fail .FileTooLarge }
+    let caps = image.Caps.default()
+    let header = match image.probe(data, caps) {
+        .Some(h) => h,
+        .None => fail .Unreadable,
+    }
+    if header.format != .Png { fail .NotPng }
+    if header.w == 0 || header.w != header.h { fail .NotSquare }
+    if header.w % 3 != 0 { fail .GridNotDivisible }
+    if header.w > MAX_SOURCE_DIMENSION { fail .DimensionTooLarge }
+    if !header.has_alpha { fail .NoTransparency }
+    header
+}
+
+priv fn slice_cells(img: image.Image, side: u32) -> Vec<FrameBitmap> {
+    let cell = side / 3
+    let cell_u = cell.to_u64()
+    let row_bytes = side.to_u64() * 4
+    let cell_row = cell_u * 4
+    let pixels = img.pixels.view_of()
+    let frames: Vec<FrameBitmap> = Vec.with_capacity(9)
+    for row in 0..3u64 {
+        for col in 0..3u64 {
+            let rgba: Vec<u8> = Vec.with_capacity(cell_u * cell_u * 4)
+            for y in 0..cell_u {
+                let start = (row * cell_u + y) * row_bytes + col * cell_row
+                rgba.push_bytes(pixels[start..start + cell_row])
+            }
+            frames.push(FrameBitmap { w: cell, h: cell, rgba })
+        }
+    }
+    frames
+}
+
+priv fn working_image(data: [u8], header: image.Header, caps: image.Caps) -> (u32, u32, image.Image) fails { ValidationError } {
+    let decoded = decode_image(data, caps)?
+    if header.w > MAX_WORKING_SHEET {
+        let resized = resize_image(decoded, MAX_WORKING_SHEET, MAX_WORKING_SHEET)?
+        (header.w, MAX_WORKING_SHEET, resized)
+    } else {
+        (header.w, header.w, decoded)
+    }
+}
+
+priv fn frames_within_budget(frames: [FrameBitmap]) -> bool {
+    let total: u64 = 0
+    for f in frames {
+        total += f.raw_bytes() + FRAME_OVERHEAD_BYTES
+    }
+    total <= MAX_RESIDENT_BYTES
+}
+
+pub fn inspect_frames_only(data: [u8]) -> Vec<FrameBitmap> fails { ValidationError } {
+    let header = validate_header(data)?
+    let caps = image.Caps.default()
+    let (_, side, working) = working_image(data, header, caps)?
+    let frames = slice_cells(working, side)
+    if !frames_within_budget(frames.view_of()) { fail .MemoryBudgetExceeded }
+    frames
+}
+
+pub fn inspect_png(data: [u8]) -> SpriteSheet fails { ValidationError } {
+    let header = validate_header(data)?
+    let caps = image.Caps.default()
+    let (source_dimension, side, working) = working_image(data, header, caps)?
+    let frames = slice_cells(working, side)
+    let working_sheet_png = if source_dimension > MAX_WORKING_SHEET {
+        encode_image(working)?
+    } else {
+        data.to_vec()
+    }
+    let sheet = SpriteSheet { source_dimension, cell_size: side / 3, frames, working_sheet_png }
+    if !is_within_memory_budget(sheet) { fail .MemoryBudgetExceeded }
+    sheet
+}
+
+pub fn decode_single_frame(data: [u8]) -> FrameBitmap fails { ValidationError } {
+    if data.len() > MAX_FILE_SIZE { fail .FileTooLarge }
+    let caps = image.Caps.default()
+    let header = match image.probe(data, caps) {
+        .Some(h) => h,
+        .None => fail .Unreadable,
+    }
+    if header.format != .Png { fail .NotPng }
+    if header.w == 0 || header.h == 0 { fail .Unreadable }
+    if header.w > MAX_SOURCE_DIMENSION || header.h > MAX_SOURCE_DIMENSION { fail .DimensionTooLarge }
+    if !header.has_alpha { fail .NoTransparency }
+    let decoded = decode_image(data, caps)?
+    let max_side = std.num.max(header.w, header.h)
+    if max_side <= MAX_WORKING_CELL { return bitmap_from_image(move decoded) }
+    let target = MAX_WORKING_CELL.to_u64()
+    let out_w = std.num.max(1u32, (header.w.to_u64() * target / max_side.to_u64()).to_u32())
+    let out_h = std.num.max(1u32, (header.h.to_u64() * target / max_side.to_u64()).to_u32())
+    bitmap_from_image(resize_image(decoded, out_w, out_h)?)
+}
+
+pub fn make_preview(data: [u8]) -> FrameBitmap fails { ValidationError } {
+    if data.len() > MAX_FILE_SIZE { fail .FileTooLarge }
+    let caps = image.Caps.default()
+    let header = match image.probe(data, caps) {
+        .Some(h) => h,
+        .None => fail .Unreadable,
+    }
+    if header.format != .Png { fail .NotPng }
+    let decoded = decode_image(data, caps)?
+    let max_side = std.num.max(header.w, header.h)
+    if max_side <= PREVIEW_MAX_SIDE { return bitmap_from_image(move decoded) }
+    let target = PREVIEW_MAX_SIDE.to_u64()
+    let out_w = std.num.max(1u32, (header.w.to_u64() * target / max_side.to_u64()).to_u32())
+    let out_h = std.num.max(1u32, (header.h.to_u64() * target / max_side.to_u64()).to_u32())
+    bitmap_from_image(resize_image(decoded, out_w, out_h)?)
+}
+
+pub fn make_thumbnail(frame: view FrameBitmap) -> FrameBitmap fails { ValidationError } {
+    let max_side = std.num.max(frame.w, frame.h)
+    if max_side <= THUMBNAIL_MAX_SIDE {
+        return FrameBitmap { w: frame.w, h: frame.h, rgba: frame.rgba.clone() }
+    }
+    let target = THUMBNAIL_MAX_SIDE.to_u64()
+    let out_w = std.num.max(1u32, (frame.w.to_u64() * target / max_side.to_u64()).to_u32())
+    let out_h = std.num.max(1u32, (frame.h.to_u64() * target / max_side.to_u64()).to_u32())
+    let resized = resize_image(image_from_bitmap(frame), out_w, out_h)?
+    bitmap_from_image(move resized)
+}
+
+pub fn encode_frame_png(frame: view FrameBitmap) -> Vec<u8> fails { ValidationError } {
+    encode_image(image_from_bitmap(frame))?
+}
+
+priv fn encode_result(frame: view FrameBitmap) -> Result<Vec<u8>, ValidationError> {
+    try { .Ok(encode_frame_png(frame)?) } catch { e => .Err(e) }
+}
+
+pub fn encode_all_frames_seq(frames: [FrameBitmap]) -> Vec<Vec<u8>> fails { ValidationError } {
+    let out: Vec<Vec<u8>> = Vec.with_capacity(frames.len())
+    for f in frames {
+        out.push(encode_frame_png(f)?)
+    }
+    out
+}
+
+pub fn encode_all_frames_par(frames: [FrameBitmap]) -> Vec<Vec<u8>> needs { std.tasks.Tasks } fails { ValidationError } {
+    let results = std.tasks.par_map(frames) { f => encode_result(f) }
+    let out: Vec<Vec<u8>> = Vec.with_capacity(results.len())
+    for r in move results {
+        out.push(r?)
+    }
+    out
+}
+
+pub fn make_synthetic_sheet_png(side: u32) -> Vec<u8> fails { ValidationError } {
+    let n = side.to_u64() * side.to_u64() * 4
+    let pixels: Vec<u8> = Vec.with_capacity(n)
+    let idx: u64 = 0
+    while idx < n {
+        pixels.push_byte(if idx % 4 == 3 { 255u8 } else { ((idx / 17) & 0xFF).to_u8() })
+        idx += 1
+    }
+    encode_image(image.Image { w: side, h: side, pixels })?
+}

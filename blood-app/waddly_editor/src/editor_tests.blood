@@ -1,0 +1,478 @@
+namespace waddly_editor
+
+priv fn cell_color(index: i32) -> (u8, u8, u8, u8) {
+    match index {
+        0 => (255u8, 0u8, 0u8, 255u8),
+        1 => (0u8, 255u8, 0u8, 255u8),
+        2 => (0u8, 0u8, 255u8, 255u8),
+        3 => (255u8, 255u8, 0u8, 255u8),
+        4 => (255u8, 0u8, 255u8, 255u8),
+        5 => (0u8, 255u8, 255u8, 255u8),
+        6 => (255u8, 128u8, 0u8, 255u8),
+        7 => (128u8, 0u8, 255u8, 255u8),
+        _ => (0u8, 128u8, 128u8, 255u8),
+    }
+}
+
+priv fn inverted(color: (u8, u8, u8, u8)) -> (u8, u8, u8, u8) {
+    let (r, g, b, a) = color
+    (255u8 - r, 255u8 - g, 255u8 - b, a)
+}
+
+priv fn solid_sheet(cell: i32) -> Vec<u8> {
+    let side = cell * 3
+    let out: Vec<u8> = Vec.filled(side.to_u64() * side.to_u64() * 4, 0u8)
+    let px = out.view_of_mut()
+    for y in 0..side {
+        for x in 0..side {
+            let (r, g, b, a) = cell_color((y / cell) * 3 + (x / cell))
+            let off = (y.to_u64() * side.to_u64() + x.to_u64()) * 4
+            px[off] = r
+            px[off + 1] = g
+            px[off + 2] = b
+            px[off + 3] = a
+        }
+    }
+    out
+}
+
+priv fn oriented_sheet(cell: i32) -> Vec<u8> {
+    let side = cell * 3
+    let out: Vec<u8> = Vec.filled(side.to_u64() * side.to_u64() * 4, 0u8)
+    let px = out.view_of_mut()
+    for y in 0..side {
+        for x in 0..side {
+            let color = cell_color((y / cell) * 3 + (x / cell))
+            let (r, g, b, a) = if y % cell < cell / 2 { color } else { inverted(color) }
+            let off = (y.to_u64() * side.to_u64() + x.to_u64()) * 4
+            px[off] = r
+            px[off + 1] = g
+            px[off + 2] = b
+            px[off + 3] = a
+        }
+    }
+    out
+}
+
+priv fn pixel_at(buf: [u8], width: i32, col: i32, row: i32) -> (u8, u8, u8, u8) {
+    let off = (row.to_u64() * width.to_u64() + col.to_u64()) * 4
+    (buf[off], buf[off + 1], buf[off + 2], buf[off + 3])
+}
+
+priv fn sheet_editing(cell: i32) -> SpriteFrameEditing {
+    let sides = [cell, cell, cell, cell, cell, cell, cell, cell, cell]
+    SpriteFrameEditing.identity(.Sheet, sides, cell)
+}
+
+priv fn sheet_geometry(cell: i32, slot: u8) -> FrameEditGeometry {
+    geometry_for(sheet_editing(cell), slot)
+}
+
+// MARK: - Geometry
+
+test "minimum side scales to source and cell" {
+    assert minimum_side(sheet_geometry(20, 4)) == 8
+    let individual_10 = FrameEditGeometry {
+        source_side: 10,
+        has_cell: false,
+        cell_origin_x: 0,
+        cell_origin_y: 0,
+        cell_size: 0,
+    }
+    assert minimum_side(individual_10) == 8
+    let individual_6 = FrameEditGeometry {
+        source_side: 6,
+        has_cell: false,
+        cell_origin_x: 0,
+        cell_origin_y: 0,
+        cell_size: 0,
+    }
+    assert minimum_side(individual_6) == 6
+    let tiny_cell = FrameEditGeometry {
+        source_side: 12,
+        has_cell: true,
+        cell_origin_x: 0,
+        cell_origin_y: 0,
+        cell_size: 4,
+    }
+    assert minimum_side(tiny_cell) == 8
+    let large_cell = FrameEditGeometry {
+        source_side: 288,
+        has_cell: true,
+        cell_origin_x: 0,
+        cell_origin_y: 0,
+        cell_size: 96,
+    }
+    assert minimum_side(large_cell) == 12
+    let empty = FrameEditGeometry {
+        source_side: 0,
+        has_cell: false,
+        cell_origin_x: 0,
+        cell_origin_y: 0,
+        cell_size: 0,
+    }
+    assert minimum_side(empty) == 1
+}
+
+test "clamp translates into bounds and shrinks only when needed" {
+    let g = FrameEditGeometry {
+        source_side: 60,
+        has_cell: true,
+        cell_origin_x: 40,
+        cell_origin_y: 0,
+        cell_size: 20,
+    }
+    let minimum = minimum_side(g)
+    assert clamp_crop(g, SquareCrop { x: 40, y: 0, size: 20 }) == SquareCrop { x: 40, y: 0, size: 20 }
+    assert clamp_crop(g, SquareCrop { x: -5, y: -5, size: 20 }) == SquareCrop { x: 0, y: 0, size: 20 }
+    assert clamp_crop(g, SquareCrop { x: 50, y: 50, size: 20 }) == SquareCrop { x: 40, y: 40, size: 20 }
+    assert clamp_crop(g, SquareCrop { x: 10, y: 10, size: 100 }) == SquareCrop { x: 0, y: 0, size: 60 }
+    assert clamp_crop(g, SquareCrop { x: -100, y: -100, size: 100 }) == SquareCrop { x: 0, y: 0, size: 60 }
+    assert clamp_crop(g, SquareCrop { x: 10, y: 10, size: 1 }) == SquareCrop { x: 10, y: 10, size: minimum }
+    let once = clamp_crop(g, SquareCrop { x: -4, y: 70, size: 3 })
+    assert clamp_crop(g, once) == once
+}
+
+test "resize handles keep the crop centred" {
+    let g = sheet_geometry(20, 4)
+    let crop = SquareCrop { x: 20, y: 20, size: 20 }
+    assert resize_crop(g, crop, .TopLeft, -5, -5) == SquareCrop { x: 15, y: 15, size: 30 }
+    assert resize_crop(g, crop, .Top, 0, -3) == SquareCrop { x: 17, y: 17, size: 26 }
+    assert resize_crop(g, crop, .TopRight, 2, -5) == SquareCrop { x: 15, y: 15, size: 30 }
+    assert resize_crop(g, crop, .Right, 4, 0) == SquareCrop { x: 16, y: 16, size: 28 }
+    assert resize_crop(g, crop, .BottomRight, 5, 5) == SquareCrop { x: 15, y: 15, size: 30 }
+    assert resize_crop(g, crop, .Bottom, 0, -4) == SquareCrop { x: 24, y: 24, size: 12 }
+    assert resize_crop(g, crop, .BottomLeft, -3, 5) == SquareCrop { x: 15, y: 15, size: 30 }
+    assert resize_crop(g, crop, .Left, -5, 0) == SquareCrop { x: 15, y: 15, size: 30 }
+    for handle in [ResizeHandle.Left, .Right, .Top, .Bottom, .TopLeft, .TopRight, .BottomRight, .BottomLeft] {
+        let resized = resize_crop(g, crop, handle, 3, -3)
+        assert 2 * resized.x + resized.size == 2 * crop.x + crop.size
+        assert 2 * resized.y + resized.size == 2 * crop.y + crop.size
+    }
+}
+
+test "resize corner follows dominant axis" {
+    let g = sheet_geometry(20, 4)
+    let crop = SquareCrop { x: 20, y: 20, size: 20 }
+    assert resize_crop(g, crop, .BottomRight, 2, 7) == SquareCrop { x: 13, y: 13, size: 34 }
+    assert resize_crop(g, crop, .TopLeft, 7, 2) == SquareCrop { x: 26, y: 26, size: 8 }
+}
+
+test "resize respects minimum side and source bounds" {
+    let g = sheet_geometry(20, 4)
+    let crop = SquareCrop { x: 20, y: 20, size: 20 }
+    let shrunk = resize_crop(g, crop, .Right, -100, 0)
+    assert shrunk == SquareCrop { x: 26, y: 26, size: minimum_side(g) }
+    let expanded = resize_crop(g, crop, .Left, -100, 0)
+    assert expanded == SquareCrop { x: 0, y: 0, size: 60 }
+}
+
+test "move clamps at source edges" {
+    let g = sheet_geometry(20, 4)
+    let crop = SquareCrop { x: 20, y: 20, size: 20 }
+    assert move_crop(g, crop, 10, -100) == SquareCrop { x: 30, y: 0, size: 20 }
+    assert move_crop(g, crop, -100, 0) == SquareCrop { x: 0, y: 20, size: 20 }
+    assert move_crop(g, crop, 100, 100) == SquareCrop { x: 40, y: 40, size: 20 }
+}
+
+test "extends outside cell reports drift only in sheet mode" {
+    let sheet = sheet_geometry(20, 2)
+    assert !extends_outside_cell(sheet, SquareCrop { x: 40, y: 0, size: 20 })
+    assert extends_outside_cell(sheet, SquareCrop { x: 39, y: 0, size: 20 })
+    assert extends_outside_cell(sheet, SquareCrop { x: 40, y: 1, size: 20 })
+    assert extends_outside_cell(sheet, SquareCrop { x: 30, y: 0, size: 20 })
+    assert !extends_outside_cell(sheet, SquareCrop { x: 42, y: 2, size: 16 })
+    let individual = geometry_for(
+        SpriteFrameEditing.identity(.IndividualFrames, [40, 40, 40, 40, 40, 40, 40, 40, 40], 0),
+        2,
+    )
+    assert !extends_outside_cell(individual, SquareCrop { x: 0, y: 0, size: 40 })
+    assert !extends_outside_cell(individual, SquareCrop { x: -10, y: 50, size: 40 })
+}
+
+test "offsets clamp to the crop side" {
+    let crop = SquareCrop { x: 20, y: 20, size: 20 }
+    assert clamp_offset(crop, 100, -100) == (20, -20)
+    assert clamp_offset(crop, 5, -7) == (5, -7)
+    assert clamp_offset(crop, -20, 20) == (-20, 20)
+    assert clamp_offset(SquareCrop { x: 0, y: 0, size: -4 }, 100, -100) == (0, 0)
+}
+
+test "adjustments normalize crop and offsets together" {
+    let g = sheet_geometry(20, 0)
+    let base = baseline(0, g)
+    assert base == FrameAdjustment { crop: SquareCrop { x: 0, y: 0, size: 20 }, offset_x: 0, offset_y: 0 }
+    let raw = FrameAdjustment {
+        crop: SquareCrop { x: -20, y: 70, size: 30 },
+        offset_x: 100,
+        offset_y: -100,
+    }
+    let normalized = normalize_adjustment(g, raw)
+    assert normalized == FrameAdjustment {
+        crop: SquareCrop { x: 0, y: 30, size: 30 },
+        offset_x: 30,
+        offset_y: -30,
+    }
+    assert normalize_adjustment(g, normalized) == normalized
+    let individual = SpriteFrameEditing.identity(.IndividualFrames, [24, 24, 24, 24, 24, 24, 24, 24, 24], 0)
+    assert baseline(0, geometry_for(individual, 0))
+        == FrameAdjustment { crop: SquareCrop { x: 0, y: 0, size: 24 }, offset_x: 0, offset_y: 0 }
+}
+
+// MARK: - Editing state
+
+test "sheet identity places nominal cells and has no edits" {
+    let editing = sheet_editing(20)
+    assert editing.adjustments.len() == 9
+    assert editing.source_sides.len() == 9
+    assert !has_edits(editing)
+    for i in 0..9u8 {
+        let g = geometry_for(editing, i)
+        assert g.source_side == 60
+        assert g.has_cell
+        let index = i.to_i32()
+        let cell = SquareCrop { x: (index % 3) * 20, y: (index / 3) * 20, size: 20 }
+        assert adjustment_for(editing, i) == FrameAdjustment { crop: cell, offset_x: 0, offset_y: 0 }
+        assert !is_edited(editing, i)
+        assert !extends_outside_cell(g, cell)
+    }
+}
+
+test "individual identity uses each frame side" {
+    let sides = [10i32, 11, 12, 13, 14, 15, 16, 17, 18]
+    let editing = SpriteFrameEditing.identity(.IndividualFrames, sides, 0)
+    assert editing.mode == .IndividualFrames
+    assert editing.cell_size == 0
+    assert editing.adjustments.len() == 9
+    assert !has_edits(editing)
+    for i in 0..9u8 {
+        let g = geometry_for(editing, i)
+        let side = sides[i.to_u64()]
+        assert g.source_side == side
+        assert !g.has_cell
+        assert adjustment_for(editing, i).crop == SquareCrop { x: 0, y: 0, size: side }
+    }
+}
+
+test "adjustments are per slot and reset independently" {
+    let editing = sheet_editing(20)
+    let edited = FrameAdjustment { crop: SquareCrop { x: 22, y: 2, size: 16 }, offset_x: 3, offset_y: -1 }
+    set_adjustment(mut editing, 3, edited)
+    assert adjustment_for(editing, 3) == edited
+    assert is_edited(editing, 3)
+    assert has_edits(editing)
+    assert !is_edited(editing, 2)
+    assert editing.adjustments.len() == 9
+    assert adjustment_for(editing, 2).crop == SquareCrop { x: 40, y: 0, size: 20 }
+    reset_slot(mut editing, 3)
+    assert !has_edits(editing)
+    set_adjustment(mut editing, 0, edited)
+    set_adjustment(mut editing, 8, edited)
+    assert has_edits(editing)
+    reset_all(mut editing)
+    assert !has_edits(editing)
+    assert editing.adjustments.len() == 9
+}
+
+test "normalized editing clamps every slot and keeps nine adjustments" {
+    let editing = sheet_editing(20)
+    set_adjustment(
+        mut editing,
+        6,
+        FrameAdjustment { crop: SquareCrop { x: -10, y: 100, size: 0 }, offset_x: 999, offset_y: -999 },
+    )
+    let normalized = normalize(editing)
+    assert normalized.adjustments.len() == 9
+    assert normalized.source_sides.len() == 9
+    for i in 0..9u8 {
+        let adj = adjustment_for(normalized, i)
+        let g = geometry_for(normalized, i)
+        assert normalize_adjustment(g, adj) == adj
+        assert adj.crop.size >= minimum_side(g)
+        assert adj.crop.size <= g.source_side
+    }
+    assert is_edited(normalized, 6)
+}
+
+test "editing JSON round trips" {
+    let editing = sheet_editing(20)
+    let edited = FrameAdjustment { crop: SquareCrop { x: 21, y: 3, size: 15 }, offset_x: -2, offset_y: 4 }
+    set_adjustment(mut editing, 7, edited)
+    let json = std.json.encode(editing)
+    let decoded: SpriteFrameEditing = std.json.decode(json)?
+    assert decoded == editing
+    assert decoded.mode == .Sheet
+    assert decoded.adjustments.len() == 9
+    let individual = SpriteFrameEditing.identity(.IndividualFrames, [10, 11, 12, 13, 14, 15, 16, 17, 18], 0)
+    let individual_json = std.json.encode(individual)
+    let decoded_individual: SpriteFrameEditing = std.json.decode(individual_json)?
+    assert decoded_individual == individual
+}
+
+// MARK: - Renderer
+
+test "canvas origin rounds half away from zero" {
+    assert canvas_origin(5, 0, 0, 1.0) == 3
+    assert canvas_origin(0, 0, 5, 1.0) == -3
+    assert canvas_origin(288, 0, 96, 120.0 / 288.0) == 40
+}
+
+test "renderer places 1:1 crop centered with transparent exterior" {
+    let sheet = oriented_sheet(20)
+    let adj = FrameAdjustment { crop: SquareCrop { x: 20, y: 20, size: 20 }, offset_x: 0, offset_y: 0 }
+    let out = render_canvas(60, 60, sheet.view_of(), adj, 60, 0)
+    assert out.len() == 60u64 * 60u64 * 4
+    assert pixel_at(out.view_of(), 60, 19, 19) == (0u8, 0u8, 0u8, 0u8)
+    assert pixel_at(out.view_of(), 60, 20, 19) == (0u8, 0u8, 0u8, 0u8)
+    assert pixel_at(out.view_of(), 60, 40, 20) == (0u8, 0u8, 0u8, 0u8)
+    assert pixel_at(out.view_of(), 60, 39, 40) == (0u8, 0u8, 0u8, 0u8)
+    assert pixel_at(out.view_of(), 60, 20, 20) == cell_color(4)
+    assert pixel_at(out.view_of(), 60, 39, 20) == cell_color(4)
+    assert pixel_at(out.view_of(), 60, 20, 29) == cell_color(4)
+    assert pixel_at(out.view_of(), 60, 20, 30) == inverted(cell_color(4))
+    assert pixel_at(out.view_of(), 60, 39, 39) == inverted(cell_color(4))
+}
+
+test "renderer offset pads and clips" {
+    let sheet = solid_sheet(20)
+    let crop = SquareCrop { x: 20, y: 20, size: 20 }
+    let color = cell_color(4)
+    let shifted = render_canvas(
+        60,
+        60,
+        sheet.view_of(),
+        FrameAdjustment { crop, offset_x: 10, offset_y: -15 },
+        60,
+        0,
+    )
+    assert pixel_at(shifted.view_of(), 60, 29, 10) == (0u8, 0u8, 0u8, 0u8)
+    assert pixel_at(shifted.view_of(), 60, 30, 5) == color
+    assert pixel_at(shifted.view_of(), 60, 49, 24) == color
+    assert pixel_at(shifted.view_of(), 60, 50, 10) == (0u8, 0u8, 0u8, 0u8)
+    assert pixel_at(shifted.view_of(), 60, 30, 4) == (0u8, 0u8, 0u8, 0u8)
+    assert pixel_at(shifted.view_of(), 60, 30, 25) == (0u8, 0u8, 0u8, 0u8)
+    let clipped = render_canvas(
+        60,
+        60,
+        sheet.view_of(),
+        FrameAdjustment { crop, offset_x: 40, offset_y: 0 },
+        60,
+        0,
+    )
+    assert pixel_at(clipped.view_of(), 60, 59, 30) == (0u8, 0u8, 0u8, 0u8)
+}
+
+test "renderer crop larger than canvas clips and keeps neighbors" {
+    let sheet = solid_sheet(20)
+    let rendered = render_canvas(
+        60,
+        60,
+        sheet.view_of(),
+        FrameAdjustment { crop: SquareCrop { x: 10, y: 10, size: 40 }, offset_x: 0, offset_y: 0 },
+        60,
+        0,
+    )
+    assert pixel_at(rendered.view_of(), 60, 10, 10) == cell_color(0)
+    assert pixel_at(rendered.view_of(), 60, 30, 10) == cell_color(1)
+    assert pixel_at(rendered.view_of(), 60, 10, 30) == cell_color(3)
+    assert pixel_at(rendered.view_of(), 60, 30, 30) == cell_color(4)
+    assert pixel_at(rendered.view_of(), 60, 9, 9) == (0u8, 0u8, 0u8, 0u8)
+    assert pixel_at(rendered.view_of(), 60, 50, 50) == (0u8, 0u8, 0u8, 0u8)
+
+    let clipped = render_canvas(
+        60,
+        60,
+        sheet.view_of(),
+        FrameAdjustment { crop: SquareCrop { x: 10, y: 10, size: 60 }, offset_x: 0, offset_y: 0 },
+        40,
+        0,
+    )
+    assert clipped.len() == 40u64 * 40u64 * 4
+    assert pixel_at(clipped.view_of(), 40, 0, 0) == cell_color(4)
+    assert pixel_at(clipped.view_of(), 40, 39, 39) == cell_color(8)
+}
+
+test "renderer scaled preview and thumbnail" {
+    let sheet = solid_sheet(96)
+    let crop = SquareCrop { x: 96, y: 96, size: 96 }
+    let adj = FrameAdjustment { crop, offset_x: 0, offset_y: 0 }
+
+    let preview = render_canvas(288, 288, sheet.view_of(), adj, 288, 0)
+    assert preview.len() == 288u64 * 288u64 * 4
+    assert pixel_at(preview.view_of(), 288, 95, 144) == (0u8, 0u8, 0u8, 0u8)
+    assert pixel_at(preview.view_of(), 288, 96, 96) == cell_color(4)
+    assert pixel_at(preview.view_of(), 288, 191, 191) == cell_color(4)
+    assert pixel_at(preview.view_of(), 288, 192, 144) == (0u8, 0u8, 0u8, 0u8)
+
+    let thumb = render_canvas(288, 288, sheet.view_of(), adj, 288, 120)
+    assert thumb.len() == 120u64 * 120u64 * 4
+    assert pixel_at(thumb.view_of(), 120, 39, 39) == (0u8, 0u8, 0u8, 0u8)
+    assert pixel_at(thumb.view_of(), 120, 40, 40) == cell_color(4)
+    assert pixel_at(thumb.view_of(), 120, 79, 79) == cell_color(4)
+    assert pixel_at(thumb.view_of(), 120, 80, 40) == (0u8, 0u8, 0u8, 0u8)
+
+    let spanning = FrameAdjustment {
+        crop: SquareCrop { x: 48, y: 96, size: 96 },
+        offset_x: 0,
+        offset_y: 0,
+    }
+    let scaled_span = render_canvas(288, 288, sheet.view_of(), spanning, 288, 120)
+    assert pixel_at(scaled_span.view_of(), 120, 40, 60) == cell_color(3)
+    assert pixel_at(scaled_span.view_of(), 120, 79, 60) == cell_color(4)
+}
+
+test "renderer clamps out of bounds samples" {
+    let sheet = solid_sheet(20)
+    let overflow = render_canvas(
+        60,
+        60,
+        sheet.view_of(),
+        FrameAdjustment { crop: SquareCrop { x: 50, y: 10, size: 20 }, offset_x: 0, offset_y: 0 },
+        60,
+        0,
+    )
+    assert pixel_at(overflow.view_of(), 60, 20, 20) == cell_color(2)
+    assert pixel_at(overflow.view_of(), 60, 39, 20) == cell_color(2)
+
+    let underflow = render_canvas(
+        60,
+        60,
+        sheet.view_of(),
+        FrameAdjustment { crop: SquareCrop { x: -10, y: 10, size: 20 }, offset_x: 0, offset_y: 0 },
+        60,
+        0,
+    )
+    assert pixel_at(underflow.view_of(), 60, 20, 20) == cell_color(0)
+    assert pixel_at(underflow.view_of(), 60, 39, 20) == cell_color(0)
+}
+
+test "renderer validates input" {
+    let sheet = solid_sheet(20)
+    let adj = FrameAdjustment { crop: SquareCrop { x: 20, y: 20, size: 20 }, offset_x: 0, offset_y: 0 }
+    let out: Vec<u8> = Vec.filled(60u64 * 60u64 * 4, 0u8)
+    assert render_canvas_into(60, 60, sheet.view_of(), adj, 0, 0, mut out.view_of_mut()) == 0
+    let empty_crop = FrameAdjustment { crop: SquareCrop { x: 0, y: 0, size: 0 }, offset_x: 0, offset_y: 0 }
+    assert render_canvas_into(60, 60, sheet.view_of(), empty_crop, 60, 0, mut out.view_of_mut()) == 0
+    assert render_canvas_into(0, 60, sheet.view_of(), adj, 60, 0, mut out.view_of_mut()) == 0
+    let tiny: Vec<u8> = Vec.filled(4, 0u8)
+    assert render_canvas_into(60, 60, sheet.view_of(), adj, 60, 0, mut tiny.view_of_mut()) == 0
+    assert render_canvas_into(60, 60, sheet.view_of()[0..4], adj, 60, 0, mut out.view_of_mut()) == 0
+    assert render_canvas(60, 60, sheet.view_of(), adj, 0, 0).is_empty()
+    let natural = render_canvas(60, 60, sheet.view_of(), adj, 60, 90)
+    assert natural.len() == 60u64 * 60u64 * 4
+}
+
+@budget(max_heap_allocs: 0)
+priv fn render_288_without_alloc(src: [u8], adj: FrameAdjustment, mut out: [u8]) -> u32 {
+    render_canvas_into(288, 288, src, adj, 288, 288, mut out)
+}
+
+test "render_canvas_into performs zero heap allocations on 288x288 render" {
+    let sheet = solid_sheet(96)
+    let adj = FrameAdjustment { crop: SquareCrop { x: 96, y: 96, size: 96 }, offset_x: 0, offset_y: 0 }
+    let out: Vec<u8> = Vec.filled(288u64 * 288u64 * 4, 0u8)
+    let side = render_288_without_alloc(sheet.view_of(), adj, mut out.view_of_mut())
+    assert side == 288
+    assert pixel_at(out.view_of(), 288, 144, 144) == cell_color(4)
+    assert pixel_at(out.view_of(), 288, 0, 0) == (0u8, 0u8, 0u8, 0u8)
+}

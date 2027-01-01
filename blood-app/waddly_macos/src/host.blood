@@ -1,0 +1,24 @@
+namespace waddly_macos
+
+@repr(C)
+@derive(Copy)
+pub struct WaddlyMemInfo {
+    pub rss_bytes: u64
+    pub phys_footprint: u64
+    pub max_rss_bytes: u64
+    pub peak_phys_footprint: u64
+    pub internal_bytes: u64
+    pub external_bytes: u64
+    pub compressed_bytes: u64
+}
+
+pub extern service Host {
+    fn mem_snapshot(mut out: WaddlyMemInfo) -> () = "waddly_mem_snapshot";
+    fn gui_init(cell_w: u32, cell_h: u32, pet_size_pt: u32) -> i32 = "waddly_gui_init";
+    fn upload_frame(slot: u32, rgba: [u8], w: u32, h: u32) -> i32 = "waddly_gui_upload_frame";
+    fn show_slot(slot: u32, effect_kind: i32, amplitude: f64) -> () = "waddly_gui_show_slot";
+    fn start_event_tap() -> i32 = "waddly_gui_start_event_tap";
+    fn poll_event() -> u32 = "waddly_gui_poll_event";
+    fn pump(timeout_sec: f64) -> () = "waddly_gui_pump";
+    fn shutdown() -> () = "waddly_gui_shutdown";
+}

@@ -1,0 +1,19 @@
+Package {
+    name: "waddly_macos"
+    entry: "waddly_macos.main"
+    caps: [.Fs, .Env, .Stdio, .Clock, .Random, .Process, .Scheduler]
+    deps: [
+        Dep { name: "waddly_sprite", source: .Path { path: "../waddly_sprite" }, caps: [] }
+        Dep { name: "waddly_editor", source: .Path { path: "../waddly_editor" }, caps: [] }
+        Dep { name: "waddly_engine", source: .Path { path: "../waddly_engine" }, caps: [] }
+        Dep { name: "waddly_store", source: .Path { path: "../waddly_store" }, caps: [.Fs, .Random, .Scheduler] }
+    ]
+    ffi: Ffi {
+        symbols: ["waddly_*"]
+        macos: Link {
+            c_sources: ["csrc/macos_host.m"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["Foundation", "AppKit", "CoreGraphics", "ApplicationServices", "QuartzCore"]
+        }
+    }
+}

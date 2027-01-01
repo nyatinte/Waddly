@@ -1,0 +1,370 @@
+namespace waddly_engine
+
+// Waddly timing constants in nanoseconds.
+pub const TYPING_TO_IDLE_NS: u64 = 2_500_000_000u64
+pub const IDLE_TO_SLEEP_NS: u64 = 25_000_000_000u64
+pub const SLEEP_TO_FROZEN_NS: u64 = 325_000_000_000u64
+pub const TYPING_CADENCE_NS: u64 = 75_000_000u64
+pub const ENTER_HOLD_NS: u64 = 580_000_000u64
+pub const BLINK_HOLD_NS: u64 = 160_000_000u64
+pub const BLINK_MIN_NS: u64 = 4_000_000_000u64
+pub const BLINK_MAX_NS: u64 = 8_000_000_000u64
+pub const SLEEP_TICK_NS: u64 = 1_500_000_000u64
+
+// Key codes are only classified here and discarded; they are never stored.
+pub fn is_enter_key_code(key_code: u16) -> bool {
+    key_code == 36u16 || key_code == 76u16
+}
+
+@derive(Eq, Copy, Show)
+pub enum PetPhase {
+    Typing,
+    Idle,
+    Sleeping,
+    Frozen,
+}
+
+@derive(Eq, Copy, Show)
+pub enum TypingMotion {
+    Off,
+    Weak,
+    Strong,
+}
+
+pub fn TypingMotion.amplitude(m: TypingMotion) -> f64 {
+    match m {
+        .Off => 0.0,
+        .Weak => 5.0,
+        .Strong => 10.0,
+    }
+}
+
+@derive(Eq, Copy, Show)
+pub enum VisualEffect {
+    None,
+    TypeBounce { amplitude: f64 },
+    EnterImpact,
+    IdleBreathe,
+    SleepBreathe,
+    ClearAll,
+}
+
+@derive(Eq, Copy, Show)
+pub struct Transition {
+    pub frame_slot: u8,
+    pub phase: PetPhase,
+    pub effect: VisualEffect,
+    pub next_wake_ns: Option<u64>,
+    pub changed_frame: bool,
+}
+
+@derive(Copy)
+pub struct PetEngine {
+    pub phase: PetPhase,
+    pub last_input_ns: u64,
+    pub last_typing_frame_ns: u64,
+    pub typing_idx: u8,
+    pub sleep_idx: u8,
+    pub enter_active: bool,
+    pub enter_end_ns: u64,
+    pub blink_active: bool,
+    pub blink_end_ns: u64,
+    pub next_blink_ns: u64,
+    pub next_sleep_tick_ns: u64,
+    pub paused: bool,
+    pub breathing_enabled: bool,
+    pub reduce_motion: bool,
+    pub motion: TypingMotion,
+    pub current_slot: u8,
+    pub rng_state: u64,
+}
+
+pub fn PetEngine.new(now_ns: u64) -> PetEngine {
+    let seed = now_ns ^ 0x9E3779B97F4A7C15u64
+    let e = PetEngine {
+        phase: .Idle,
+        last_input_ns: now_ns.saturating_sub(TYPING_TO_IDLE_NS),
+        last_typing_frame_ns: 0u64,
+        typing_idx: 0u8,
+        sleep_idx: 0u8,
+        enter_active: false,
+        enter_end_ns: 0u64,
+        blink_active: false,
+        blink_end_ns: 0u64,
+        next_blink_ns: 0u64,
+        next_sleep_tick_ns: 0u64,
+        paused: false,
+        breathing_enabled: true,
+        reduce_motion: false,
+        motion: .Weak,
+        current_slot: 0u8,
+        rng_state: if seed == 0u64 { 0x9E3779B97F4A7C15u64 } else { seed },
+    }
+    let delay = roll_blink_delay(mut e)
+    e.next_blink_ns = now_ns.saturating_add(delay)
+    e
+}
+
+pub fn PetEngine.phase_after(elapsed_ns: u64) -> PetPhase {
+    if elapsed_ns < TYPING_TO_IDLE_NS {
+        .Typing
+    } else if elapsed_ns < IDLE_TO_SLEEP_NS {
+        .Idle
+    } else if elapsed_ns < SLEEP_TO_FROZEN_NS {
+        .Sleeping
+    } else {
+        .Frozen
+    }
+}
+
+pub fn PetEngine.on_key_code(mut e: PetEngine, key_code: u16, now_ns: u64) -> Transition {
+    PetEngine.on_key_event(mut e, is_enter_key_code(key_code), now_ns)
+}
+
+pub fn PetEngine.on_key_event(mut e: PetEngine, is_enter: bool, now_ns: u64) -> Transition {
+    let start_slot = e.current_slot
+    if e.paused {
+        return Transition {
+            frame_slot: e.current_slot,
+            phase: e.phase,
+            effect: .None,
+            next_wake_ns: .None,
+            changed_frame: false,
+        }
+    }
+
+    let starts_typing = e.phase != .Typing
+    let interrupted_enter = e.enter_active
+
+    e.enter_active = false
+    e.enter_end_ns = 0u64
+    e.blink_active = false
+    e.blink_end_ns = 0u64
+    e.last_input_ns = now_ns
+    e.phase = .Typing
+
+    let effect = VisualEffect.None
+    if is_enter {
+        e.enter_active = true
+        e.enter_end_ns = now_ns.saturating_add(ENTER_HOLD_NS)
+        e.current_slot = 6u8
+        effect = .EnterImpact
+    } else if starts_typing {
+        e.typing_idx = 1u8
+        e.current_slot = 2u8
+        e.last_typing_frame_ns = now_ns
+        effect = bounce_effect(e)
+    } else if interrupted_enter || now_ns.saturating_sub(e.last_typing_frame_ns) >= TYPING_CADENCE_NS {
+        let slot = 2u8 + (e.typing_idx % 4u8)
+        e.current_slot = slot
+        e.typing_idx = (e.typing_idx + 1u8) % 4u8
+        e.last_typing_frame_ns = now_ns
+        effect = bounce_effect(e)
+    }
+
+    Transition {
+        frame_slot: e.current_slot,
+        phase: e.phase,
+        effect,
+        next_wake_ns: next_wake(e),
+        changed_frame: e.current_slot != start_slot,
+    }
+}
+
+pub fn PetEngine.tick(mut e: PetEngine, now_ns: u64) -> Transition {
+    let start_slot = e.current_slot
+    if e.paused {
+        return Transition {
+            frame_slot: e.current_slot,
+            phase: e.phase,
+            effect: .None,
+            next_wake_ns: .None,
+            changed_frame: false,
+        }
+    }
+
+    let effect = VisualEffect.None
+
+    if e.phase == .Typing && e.enter_active && now_ns >= e.enter_end_ns {
+        let enter_end = e.enter_end_ns
+        e.enter_active = false
+        e.enter_end_ns = 0u64
+        e.current_slot = 2u8
+        e.typing_idx = 1u8
+        e.last_typing_frame_ns = enter_end
+    }
+
+    let elapsed = now_ns.saturating_sub(e.last_input_ns)
+    let target = PetEngine.phase_after(elapsed)
+    if target != e.phase {
+        match target {
+            .Idle => {
+                e.phase = .Idle
+                e.current_slot = 0u8
+                e.blink_active = false
+                e.blink_end_ns = 0u64
+                e.next_sleep_tick_ns = 0u64
+                e.enter_active = false
+                let delay = roll_blink_delay(mut e)
+                e.next_blink_ns = now_ns.saturating_add(delay)
+                effect = if e.breathing_enabled && !e.reduce_motion { .IdleBreathe } else { .None }
+            }
+            .Sleeping => {
+                e.phase = .Sleeping
+                e.current_slot = 7u8
+                e.sleep_idx = 0u8
+                e.blink_active = false
+                e.enter_active = false
+                e.next_sleep_tick_ns = now_ns.saturating_add(SLEEP_TICK_NS)
+                effect = if e.breathing_enabled && !e.reduce_motion { .SleepBreathe } else { .None }
+            }
+            .Frozen => {
+                e.phase = .Frozen
+                e.current_slot = 8u8
+                e.sleep_idx = 1u8
+                e.blink_active = false
+                e.enter_active = false
+                e.next_sleep_tick_ns = 0u64
+                effect = .ClearAll
+            }
+            .Typing => {}
+        }
+    }
+
+    if e.phase == .Idle {
+        if e.blink_active && now_ns >= e.blink_end_ns {
+            e.blink_active = false
+            e.blink_end_ns = 0u64
+            e.current_slot = 0u8
+            let delay = roll_blink_delay(mut e)
+            e.next_blink_ns = now_ns.saturating_add(delay)
+        }
+        if !e.blink_active && now_ns >= e.next_blink_ns {
+            e.blink_active = true
+            e.blink_end_ns = now_ns.saturating_add(BLINK_HOLD_NS)
+            e.current_slot = 1u8
+        }
+    }
+
+    if e.phase == .Sleeping && now_ns >= e.next_sleep_tick_ns {
+        if e.sleep_idx == 0u8 {
+            e.sleep_idx = 1u8
+            e.current_slot = 8u8
+        } else {
+            e.sleep_idx = 0u8
+            e.current_slot = 7u8
+        }
+        e.next_sleep_tick_ns = now_ns.saturating_add(SLEEP_TICK_NS)
+    }
+
+    Transition {
+        frame_slot: e.current_slot,
+        phase: e.phase,
+        effect,
+        next_wake_ns: next_wake(e),
+        changed_frame: e.current_slot != start_slot,
+    }
+}
+
+pub fn PetEngine.set_paused(mut e: PetEngine, paused: bool, now_ns: u64) -> Transition {
+    let start_slot = e.current_slot
+    if paused == e.paused {
+        return Transition {
+            frame_slot: e.current_slot,
+            phase: e.phase,
+            effect: .None,
+            next_wake_ns: next_wake(e),
+            changed_frame: false,
+        }
+    }
+
+    e.paused = paused
+    if paused {
+        e.enter_active = false
+        e.enter_end_ns = 0u64
+        e.blink_active = false
+        e.blink_end_ns = 0u64
+        Transition {
+            frame_slot: e.current_slot,
+            phase: e.phase,
+            effect: .ClearAll,
+            next_wake_ns: .None,
+            changed_frame: false,
+        }
+    } else {
+        e.last_input_ns = now_ns
+        e.phase = .Typing
+        e.typing_idx = 1u8
+        e.last_typing_frame_ns = now_ns
+        e.current_slot = 2u8
+        e.enter_active = false
+        e.enter_end_ns = 0u64
+        e.blink_active = false
+        e.blink_end_ns = 0u64
+        e.next_sleep_tick_ns = 0u64
+        Transition {
+            frame_slot: e.current_slot,
+            phase: e.phase,
+            effect: .None,
+            next_wake_ns: next_wake(e),
+            changed_frame: e.current_slot != start_slot,
+        }
+    }
+}
+
+priv fn bounce_effect(e: PetEngine) -> VisualEffect {
+    if e.reduce_motion {
+        return .None
+    }
+    let amplitude = e.motion.amplitude()
+    if amplitude <= 0.0 {
+        .None
+    } else {
+        .TypeBounce { amplitude }
+    }
+}
+
+@overflow(wrap)
+priv fn PetEngine.next_random(mut e: PetEngine) -> u64 {
+    let x = e.rng_state
+    x = x ^ (x << 13u64)
+    x = x ^ (x >> 7u64)
+    x = x ^ (x << 17u64)
+    e.rng_state = x
+    x
+}
+
+priv fn roll_blink_delay(mut e: PetEngine) -> u64 {
+    let span = BLINK_MAX_NS - BLINK_MIN_NS + 1u64
+    BLINK_MIN_NS + (e.next_random() % span)
+}
+
+priv fn min_u64(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
+
+priv fn next_wake(e: PetEngine) -> Option<u64> {
+    if e.paused {
+        return .None
+    }
+    match e.phase {
+        .Typing => {
+            let boundary = e.last_input_ns.saturating_add(TYPING_TO_IDLE_NS)
+            if e.enter_active {
+                .Some(min_u64(boundary, e.enter_end_ns))
+            } else {
+                .Some(boundary)
+            }
+        }
+        .Idle => {
+            let boundary = e.last_input_ns.saturating_add(IDLE_TO_SLEEP_NS)
+            let blink = if e.blink_active { e.blink_end_ns } else { e.next_blink_ns }
+            .Some(min_u64(boundary, blink))
+        }
+        .Sleeping => {
+            let boundary = e.last_input_ns.saturating_add(SLEEP_TO_FROZEN_NS)
+            .Some(min_u64(boundary, e.next_sleep_tick_ns))
+        }
+        .Frozen => .None,
+    }
+}

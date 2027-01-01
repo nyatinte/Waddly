@@ -1,0 +1,2 @@
+namespace waddly_engine
+pub fn ready() -> bool { true }

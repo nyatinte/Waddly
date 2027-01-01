@@ -1,0 +1,165 @@
+namespace waddly_engine
+
+test "style catalog keeps documented order slugs and localized names" {
+    let styles = CharacterStyle.all()
+    assert styles.len() == 6u64
+    assert styles[0].slug() == "pixel-art"
+    assert styles[1].slug() == "hand-drawn"
+    assert styles[2].slug() == "iconic"
+    assert styles[3].slug() == "retro-cartoon"
+    assert styles[4].slug() == "anime"
+    assert styles[5].slug() == "paper-cutout"
+
+    assert CharacterStyle.PixelArt.display_name(.En) == "Pixel Art"
+    assert CharacterStyle.HandDrawn.display_name(.En) == "Hand-Drawn"
+    assert CharacterStyle.Iconic.display_name(.En) == "Iconic"
+    assert CharacterStyle.RetroCartoon.display_name(.En) == "Retro Cartoon"
+    assert CharacterStyle.Anime.display_name(.En) == "Anime"
+    assert CharacterStyle.PaperCutout.display_name(.En) == "Paper Cutout"
+
+    assert CharacterStyle.PixelArt.display_name(.Ja) == "ピクセルアート"
+    assert CharacterStyle.HandDrawn.display_name(.Ja) == "手描き"
+    assert CharacterStyle.Iconic.display_name(.Ja) == "ミニマル"
+    assert CharacterStyle.RetroCartoon.display_name(.Ja) == "レトロカートゥーン"
+    assert CharacterStyle.Anime.display_name(.Ja) == "アニメ"
+    assert CharacterStyle.PaperCutout.display_name(.Ja) == "切り絵"
+}
+
+test "generation input guidance is localized and distinct" {
+    let inputs = [GenerationInput.Text, GenerationInput.ReferenceImage, GenerationInput.ImageAndText]
+    let en_seen = Set.new<str>()
+    let ja_seen = Set.new<str>()
+    for input in inputs {
+        let en = input.guidance(.En)
+        let ja = input.guidance(.Ja)
+        assert !en.is_empty()
+        assert !ja.is_empty()
+        assert en != ja
+        assert en_seen.insert(en)
+        assert ja_seen.insert(ja)
+    }
+    assert en_seen.len() == 3u64
+    assert ja_seen.len() == 3u64
+    assert GenerationInput.Text.guidance(.En).contains("first line")
+    assert GenerationInput.Text.guidance(.Ja).contains("1行目")
+}
+
+test "fenced block extraction trims and fails closed" {
+    let md = "# Title\n\n```text\n  Hello world  \n```\n\n```character\nDEFAULT\n```\n"
+    assert extract_fenced_block(md, "text") == Option.Some("Hello world")
+    assert extract_fenced_block(md, "character") == Option.Some("DEFAULT")
+
+    assert extract_fenced_block(md, "missing").is_none()
+    assert extract_fenced_block("no fence here", "text").is_none()
+    assert extract_fenced_block("```text\nHello", "text").is_none()
+    assert extract_fenced_block("```text\n\n```\n", "text").is_none()
+    assert extract_fenced_block("```text\n   \n```\n", "text").is_none()
+    assert extract_fenced_block("```text\nA\n```\n```text\nB\n```\n", "text").is_none()
+    assert extract_fenced_block("```text\nA\n```\n```character\nB\n```\n", "character") == Option.Some("B")
+    assert extract_fenced_block("```character\nA\n```\n```character\nB\n```\n", "character").is_none()
+}
+
+test "normalize collapses whitespace and clamps to 500 characters" {
+    let normalized = normalize_character("  A round\npenguin.\tShort   legs.  ")
+    assert normalized == "A round penguin. Short legs."
+    assert normalize_character(" \n\t ") == ""
+    assert normalize_character("A\u{3000}round\u{00A0}penguin") == "A round penguin"
+
+    let long = ""
+    loop (i: u64 = 0u64) {
+        if i >= 600u64 {
+            break
+        }
+        long.push("a")
+        continue(i + 1u64)
+    }
+    let clamped = normalize_character(long)
+    assert clamped.len() == 500u64
+    assert std.text.char_count(clamped) == 500u64
+
+    let japanese = ""
+    loop (i: u64 = 0u64) {
+        if i >= 600u64 {
+            break
+        }
+        japanese.push("あ")
+        continue(i + 1u64)
+    }
+    let japanese_clamped = normalize_character(japanese)
+    assert std.text.char_count(japanese_clamped) == 500u64
+    assert japanese_clamped.len() == 1500u64
+}
+
+test "compose fails closed when a block or placeholder is missing" {
+    let contract = "# Prompt\n\n```text\nHello {{character}}\n```\n```character\nDEFAULT\n```\n"
+    let style = "# Style\n\n```text\n[Art style]\n- test\n```\n"
+    assert compose_prompt(contract, style, "") == Option.Some("Hello DEFAULT\n\n[Art style]\n- test")
+
+    assert compose_prompt("# No slot\n\n```text\nHello\n```\n```character\nDEFAULT\n```\n", style, "").is_none()
+    assert compose_prompt("# No default\n\n```text\nHello {{character}}\n```\n", style, "").is_none()
+    assert compose_prompt("# No text\n\n```character\nDEFAULT\n```\n", style, "").is_none()
+    assert compose_prompt(contract, "# No text block\n", "").is_none()
+    assert compose_prompt(contract, "# Empty\n\n```text\n \n```\n", "").is_none()
+}
+
+test "compose replaces only the first placeholder" {
+    let contract = "# Prompt\n\n```text\nDraw {{character}} and keep {{character}}\n```\n```character\nDEFAULT\n```\n"
+    let style = "# Style\n\n```text\n[Art style]\n- test\n```\n"
+    let prompt = compose_prompt(contract, style, "a penguin")
+    let text = prompt ?? ""
+    assert text == "Draw a penguin and keep {{character}}\n\n[Art style]\n- test"
+}
+
+test "real prompt files compose for every style and language" {
+    provide { std.sys.SystemFs } {
+        for lang in [Language.En, Language.Ja] {
+            let lang_tag = if lang == .En { "en" } else { "ja" }
+            let contract_path = "/tmp/waddly-blood/prompts/"
+            contract_path.push(lang_tag)
+            contract_path.push(".md")
+            let contract = std.sys.Fs.read_text(contract_path)?
+            assert extract_fenced_block(contract, "character").is_some()
+
+            for style in CharacterStyle.all() {
+                let style_path = "/tmp/waddly-blood/prompts/"
+                style_path.push(style.slug())
+                style_path.push("-")
+                style_path.push(lang_tag)
+                style_path.push(".md")
+                let style_md = std.sys.Fs.read_text(style_path)?
+                assert extract_fenced_block(style_md, "text").is_some()
+
+                let default_prompt = compose_prompt(contract, style_md, "") ?? ""
+                assert !default_prompt.contains("```")
+                assert default_prompt.contains("[Art style]")
+                if lang == .En {
+                    assert default_prompt.contains("transparent")
+                    assert default_prompt.contains("<replace this line>")
+                } else {
+                    assert default_prompt.contains("透明")
+                    assert default_prompt.contains("＜ここに書き換える＞")
+                }
+
+                let custom_prompt = compose_prompt(contract, style_md, "  A round\nblue   penguin.  ") ?? ""
+                assert custom_prompt.contains("A round blue penguin.")
+                assert !custom_prompt.contains("A round\nblue")
+                if lang == .En {
+                    assert custom_prompt.contains("Character to draw: A round blue penguin.")
+                } else {
+                    assert custom_prompt.contains("作りたいキャラクター：A round blue penguin.")
+                }
+            }
+        }
+    }
+}
+
+test "chatgpt url percent-encodes plus and UTF-8 bytes" {
+    let plus = build_chatgpt_url("A+B prompt")
+    assert plus.starts_with("https://chatgpt.com/?q=")
+    assert plus.contains("%2B")
+    assert !plus.contains("+")
+    assert plus.contains("A%2BB%20prompt")
+
+    let japanese = build_chatgpt_url("透明")
+    assert japanese == "https://chatgpt.com/?q=%E9%80%8F%E6%98%8E"
+}

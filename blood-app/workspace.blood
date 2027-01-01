@@ -1,0 +1,9 @@
+Workspace {
+    members: [
+        "waddly_sprite",
+        "waddly_editor",
+        "waddly_engine",
+        "waddly_store",
+        "waddly_macos"
+    ]
+}

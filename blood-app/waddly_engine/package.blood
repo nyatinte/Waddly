@@ -1,0 +1,5 @@
+Package {
+    name: "waddly_engine"
+    caps: []
+    test_caps: [.Fs]
+}

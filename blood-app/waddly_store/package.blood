@@ -1,0 +1,8 @@
+Package {
+    name: "waddly_store"
+    caps: [.Fs, .Random, .Scheduler]
+    deps: [
+        Dep { name: "waddly_sprite", source: .Path { path: "../waddly_sprite" }, caps: [] }
+        Dep { name: "waddly_editor", source: .Path { path: "../waddly_editor" }, caps: [] }
+    ]
+}
