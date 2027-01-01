@@ -199,12 +199,12 @@ Waddly uses macOS semantic colors for chrome and text, and a small set of explic
 - Text up to 17 pt: **4.5:1 minimum**. 18 pt or bold: **3:1 minimum**. Check both Light and Dark, and again with Increase Contrast.
 - System green/red are intended for icons and fills. The app's small positive/error text uses the accessible `positive` / `critical` (Light) or `positive-dark` / `critical-dark` (Dark) tokens; `Color.green` and `Color.red` are not text tokens. `DesignTokens.Status` selects the pair for the current appearance and is what the Frame Editor, the Setup Guide (status lines, completion result rows, inline errors, prompt feedback), and Character Import (card state and inline failures) use.
 - Tertiary text is below 4.5:1 on purpose. It is reserved for metadata the user does not need to read to complete a task.
-- Never convey state with color alone. A status is an icon + label (check/circle/triangle), and the label states the state in words.
+- Never convey state with color alone. A status is an icon + label (check/circle/pencil/triangle), and the label states the state in words.
 - Resolve layer colors for the current appearance (`shareLayerColor` in `PetShareDialogComponents.swift`); a `CGColor` captured in one appearance is stale in the other.
 
 **X brand exception.** The share action is X's brand, not Waddly's accent. Use the official X glyph as a template, black with white content in the Light appearance and white with black content in Dark. The disabled pairs are the contract values: Dark `#424242` fill / `#B6B6B6` content (≈5.0:1), Light `#EBEBEB` fill / `#656565` content (≈4.8:1). The Share implementation uses these exact sRGB tokens and asserts the contrast in both appearances. Do not use `controlAccentColor` for this button, and do not alter the glyph shape.
 
-On macOS 26 and later, Setup, Character Import, the permission guide, Frame Editor, and Share use the system under-window background material, distinct from Liquid Glass controls; it adapts to the active window and accessibility settings. The setup/character preview uses a clear backdrop and no idle border so the pet reads as content rather than a separate card. Its drop-target highlight remains visible. The prompt section similarly drops its card fill and border; older systems retain the existing card and preview surfaces.
+On macOS 26 and later, Setup, Character Import, the permission guide, Frame Editor, and Share use the system under-window background material, distinct from Liquid Glass controls; it adapts to the active window and accessibility settings. The setup/character preview uses a clear backdrop and no idle border so the pet reads as content rather than a separate card. Its drop-target highlight remains visible. The prompt section drops its card fill and border, and the drop zone and staged file card drop their fill while keeping their outline and drop-target tint; older systems retain the existing card and preview surfaces.
 
 **Checkerboard.** The transparency checkerboard is content, not chrome: `0.22` / `0.30` neutral tiles in Dark and `0.88` / `0.97` in Light. It appears only behind transparent pet previews.
 
@@ -262,7 +262,7 @@ The layout uses a **4 pt base grid** and an **8 pt rhythm**, matching the macOS 
 
 - macOS default control size is **28 × 28 pt**; the minimum is **20 × 20 pt**. Waddly uses 28 pt for auxiliary controls and 36 pt for actions; no clickable control may be smaller than 20 × 20 pt even when its visual is smaller (enlarge the hit area). The permission guide's draggable app icon uses `dragIconSize` (112 pt); its click-through demo ghost uses `dragGhostSize` (64 pt).
 - Leave about 12 pt around bezeled controls and about 24 pt around bezel-less elements' visible edges. Use `action-gap` between actions and `section-gap` between groups.
-- Prefer one primary action. Place it at the trailing edge of a pinned footer; secondary actions go to the leading edge. The share action is centered because it is the single action in that footer (see Components).
+- Prefer one primary action. Place it at the trailing edge of a pinned footer; secondary actions go to the leading edge, except setup's sample action beside Next. The share action is centered because it is the single action in that footer (see Components).
 
 **Windows**
 
@@ -322,7 +322,7 @@ The shape language is **soft native**: 6 pt controls, 12 pt cards, 16 pt preview
 | Auxiliary | 28 | `caption`/`body` | Native small control | Zoom, stepper, segmented, canvas tools |
 
 - Side padding is 12 pt; adjacent actions use `action-gap` 8. Apply the label padding via `actionLabel()` in Setup and Character Import, and via the same 36 pt intrinsic height in the Share button.
-- On macOS 26 and later, the Setup, Character Import, Frame Editor, and permission guide action bars use system glass-prominent and glass button styles for primary and secondary actions. The primary uses the system accent. Keep the buttons separate rather than placing a large glass slab behind them. Older systems retain native bordered-prominent and bordered styles. Use `windowActionStyle(prominent:)` so the fallback stays consistent; Share's X brand action remains an exception.
+- On macOS 26 and later, the Setup, Character Import, Frame Editor, and permission guide action bars and in-body actions use system glass-prominent and glass button styles for primary and secondary actions, and the preview category buttons use the system glass bezel. The primary uses the system accent. Keep the buttons separate rather than placing a large glass slab behind them. Older systems retain native bordered-prominent and bordered styles. Use `windowActionStyle(prominent:)` so the fallback stays consistent; Share's X brand action remains an exception.
 - A footer action is right-aligned; a secondary is left-aligned. In setup, the optional sample action sits beside Next so the two choices read as a group. The share action is centered because it is alone.
 - Disabled actions keep their height and a readable label. Never rely on system disabled dimming for a brand button; the X button draws its own disabled content (see `PetShareActionButton.swift`).
 - `.mini` and `.small` clickable controls are not allowed in new UI. The Frame Editor uses `control-height` 28 for auxiliary controls and 36 pt for Done and Reset.
@@ -331,7 +331,7 @@ The shape language is **soft native**: 6 pt controls, 12 pt cards, 16 pt preview
 
 A pinned footer is the default action area for setup-class windows:
 
-- Full-width 1 px separator, `footer-inset` 12 above and below, a 36 pt row, content inset 24.
+- Full-width 1 px separator, `footer-inset` 12 above and below, a 36 pt row, content inset 24. On macOS 26 and later, Setup and Character Import omit the separator because the system material separates the footer; Share keeps its separator.
 - Primary action at the trailing edge; in setup, the sample action sits beside it with an 8 pt gap. Cancel stays at the leading edge in Change Character.
 - The footer belongs to the window, not to the scrollable content. The content above must never hide it.
 - Setup and Change Character share the generation/import screen. Its acquisition column scrolls when needed; setup keeps the sample action visible in the footer. A selected sample or image stays a draft until Next or Apply.
@@ -346,7 +346,7 @@ A pinned footer is the default action area for setup-class windows:
 
 ### Status and inline errors
 
-- Status = icon + text. Positive: check + `positive`; pending: circle + secondary; critical: triangle + `critical`.
+- Status = icon + text. Positive: check + `positive`; pending: circle (a pencil for an unsaved Character Import draft) + secondary; critical: triangle + `critical`.
 - A set of results (the Setup completion page) is one card, not loose lines: `controlBackgroundColor`, 1 px separator, radius 12, rows `sm` apart on a shared left edge. The card is the group; it does not replace the status color or the spoken label.
 - The label states the state in words ("Input Monitoring: allowed"), not just a color.
 - Character Import says which side a complete frame set is on: **Currently in use** with the positive check while it is the saved pet; the setup sample shows a checked **Selected · save with Next** state until a save is attempted; other drafts or a failed save say **Changes not saved** with a pencil icon. Change Character's Apply is disabled until there is a difference; Setup's Continue still commits an unchanged, valid pet so the step can advance. The final screen says **Setup complete** only after keyboard reactions are confirmed; otherwise it says the pet is ready and explains the remaining monitoring step.
@@ -364,7 +364,7 @@ A pinned footer is the default action area for setup-class windows:
 ### Drag sources and drop zones
 
 - The drag source is a visible app icon with an accessibility label and a manual fallback.
-- Drop zones use `controlBackgroundColor` or an accent tint at 0.12, a 1.5 pt dashed separator outline, and radius 12. Hover increases the outline to accent; the preview and the file stay unchanged until the drop succeeds.
+- Drop zones use `controlBackgroundColor` (clear on macOS 26 and later, keeping the outline and drop-target tint) or an accent tint at 0.12, a 1.5 pt dashed separator outline, and radius 12. Hover increases the outline to accent; the preview and the file stay unchanged until the drop succeeds.
 - Keep the drop target live across the relevant window; show the failure inline on the step where it happened.
 
 ### Frame editor controls

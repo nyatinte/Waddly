@@ -51,7 +51,7 @@ struct CharacterPromptCard: View {
             Label(localization.string(for: .characterOpenChatGPT), systemImage: "arrow.up.right.square")
                 .actionLabel()
         }
-        .buttonStyle(.bordered)
+        .windowActionStyle(prominent: false)
         .accessibilityIdentifier("characterOpenChatGPT")
         Button(action: copyPrompt) {
             Text(localization.string(for: .characterCopyPrompt)).actionLabel()

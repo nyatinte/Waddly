@@ -84,6 +84,7 @@ extension SetupWizardScreen {
             Text(verbatim: title)
                 .actionLabel()
         }
+        .windowActionStyle(prominent: false)
         .controlSize(.large)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: title))
@@ -112,7 +113,7 @@ extension SetupWizardScreen {
             }
             .actionLabel()
         }
-        .buttonStyle(.borderedProminent)
+        .windowActionStyle(prominent: true)
         .controlSize(.large)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: title))
@@ -122,7 +123,8 @@ extension SetupWizardScreen {
 
 @MainActor
 extension SetupWizardScreen {
-    /// The one footer position: navigation left, the primary action right, always above a divider.
+    /// The one footer position: navigation left, the primary action right. A divider separates it from
+    /// the page except on macOS 26 and later, where the system material does.
     var nextButtonKey: LocalizationKey {
         if controller.isMonitoringSettings {
             return .setupClose

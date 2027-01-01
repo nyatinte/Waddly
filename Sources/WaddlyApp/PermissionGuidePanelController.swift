@@ -289,21 +289,21 @@ private struct PermissionGuidePanelView: View {
                     .windowActionStyle(prominent: true)
                     .controlSize(.large)
                 Button(wizard.localizedString(.setupOpenSystemSettings), action: onOpenSettings)
-                    .buttonStyle(.bordered)
+                    .windowActionStyle(prominent: false)
             case .awaitingReaction, .reactionObserved:
                 Button(wizard.localizedString(.setupNotWorking)) {
                     wizard.toggleTroubleshooting()
                 }
-                .buttonStyle(.bordered)
+                .windowActionStyle(prominent: false)
                 if wizard.isShowingTroubleshooting {
                     Text(wizard.localizedString(.setupTroubleshootingBody))
                         .font(DesignTokens.Typography.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     Button(wizard.localizedString(.setupRestartNow), action: onRestart)
-                        .buttonStyle(.bordered)
+                        .windowActionStyle(prominent: false)
                     Button(wizard.localizedString(.setupOpenSystemSettings), action: onOpenSettings)
-                        .buttonStyle(.bordered)
+                        .windowActionStyle(prominent: false)
                 }
             }
 

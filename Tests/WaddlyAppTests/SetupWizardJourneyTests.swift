@@ -20,6 +20,8 @@ import WaddlyCore
         #expect(state.confirmCount == 1)
         #expect(wizard.hasImage)
         #expect(wizard.currentStep == .monitoring)
+        #expect(!wizard.characterImportModel.isSampleCandidate)
+        #expect(!wizard.characterImportModel.isSampleEdited)
     }
 
     @Test func discardingStagedSampleDoesNotSaveIt() throws {

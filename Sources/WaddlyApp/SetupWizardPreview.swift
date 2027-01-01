@@ -2,18 +2,6 @@ import AppKit
 import QuartzCore
 import WaddlyCore
 
-extension PetImageSet {
-    /// The nine cells in the order the sheet is read: idle ×2, typing ×4, Enter ×1, sleep ×2.
-    var sheetOrderedFrames: [NSImage] {
-        var frames: [NSImage] = []
-        frames.append(contentsOf: self[.idle].prefix(2))
-        frames.append(contentsOf: self[.typing].prefix(4))
-        frames.append(contentsOf: self[.enter].prefix(1))
-        frames.append(contentsOf: self[.sleep].prefix(2))
-        return frames
-    }
-}
-
 /// Right-hand column: the pet stage plus the controls that let the image be inspected before finishing.
 @MainActor
 final class SetupPreviewPane: PetImageDropView {
@@ -274,7 +262,10 @@ final class SetupPreviewPane: PetImageDropView {
             gridView.topAnchor.constraint(equalTo: backgroundControl.bottomAnchor, constant: DesignTokens.Spacing.sm),
             gridView.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -DesignTokens.Spacing.sm),
             gridView.widthAnchor.constraint(equalTo: gridView.heightAnchor),
-            gridView.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor),
+            gridView.widthAnchor.constraint(
+                lessThanOrEqualTo: widthAnchor,
+                constant: -DesignTokens.Spacing.sm * 2
+            ),
             preferredGridHeight,
 
             categoryRow.centerXAnchor.constraint(equalTo: centerXAnchor),

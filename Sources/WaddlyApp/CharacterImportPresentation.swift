@@ -22,8 +22,7 @@ enum CharacterDraftStatus: Equatable {
 
     var color: Color {
         switch self {
-        case .currentInUse: DesignTokens.Status.positive
-        case .sampleSelected: .accentColor
+        case .currentInUse, .sampleSelected: DesignTokens.Status.positive
         case .notSaved: .secondary
         }
     }
@@ -35,7 +34,7 @@ extension CharacterImportView {
         if isReplacing {
             return localization.string(for: .characterPreviewBeforeReplacement)
         }
-        if model.isSampleCandidate {
+        if model.isSampleCandidate, !model.isSampleEdited {
             return localization.string(for: .characterPreviewSampleSelected)
         }
         if !model.hasStagedCandidate, sampleImages != nil {
@@ -84,7 +83,9 @@ extension CharacterImportView {
     }
 
     var draftStatus: CharacterDraftStatus {
-        if model.isSampleCandidate, model.hasUnsavedChanges, !model.commitFailed, !model.commitRejected {
+        let isPendingSample = model.isSampleCandidate && !model.isSampleEdited
+            && model.hasUnsavedChanges && !model.commitFailed && !model.commitRejected
+        if isPendingSample {
             return .sampleSelected
         }
         return model.hasUnsavedChanges ? .notSaved : .currentInUse

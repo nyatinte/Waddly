@@ -23,6 +23,28 @@ import WaddlyCore
         #expect(view.previewStageLabel == view.localization.string(for: .characterPreviewSampleUnselected))
     }
 
+    /// Editing a staged sample turns it into an ordinary unsaved draft: the check becomes a pencil
+    /// and the preview drops the "Selected sample preview" label.
+    @Test func anEditedSampleIsNotSavedAndDropsTheSelectedSamplePreview() throws {
+        let sample = try SetupWizardFixture.sheetImages()
+        let model = makeModel(current: PetImageSet())
+        let view = try makeView(model: model, requiresChange: false)
+        model.stageSample(sample, name: "Sample")
+        #expect(view.draftStatus == .sampleSelected)
+        #expect(view.previewStageLabel == view.localization.string(for: .characterPreviewSampleSelected))
+
+        var edited = try #require(model.stagedFrames)
+        edited[.idle][0] = try #require(edited[.typing].first)
+        model.stageFrameEdited(edited)
+
+        #expect(model.isSampleCandidate)
+        #expect(model.isSampleEdited)
+        #expect(view.draftStatus == .notSaved)
+        #expect(view.draftStatus.symbol == "pencil.circle")
+        #expect(view.previewStageLabel == nil)
+        #expect(view.isPrimaryActionEnabled)
+    }
+
     @Test func failedSampleCommitDoesNotClaimTheSampleWasSaved() async throws {
         let sample = try SetupWizardFixture.sheetImages()
         let model = makeModel(current: PetImageSet(), outcome: .failed)
@@ -143,13 +165,18 @@ import WaddlyCore
         #expect(!view.isPrimaryActionEnabled)
     }
 
-    @Test func theTwoDraftStatesUseDistinctLabelsAndExactStatusPairs() throws {
+    @Test func theDraftStatesUseDistinctLabelsAndExactStatusPairs() throws {
         #expect(CharacterDraftStatus.currentInUse.messageKey == .characterStatusCurrentInUse)
+        #expect(CharacterDraftStatus.sampleSelected.messageKey == .characterStatusSampleSelected)
         #expect(CharacterDraftStatus.notSaved.messageKey == .characterStatusNotSaved)
-        #expect(CharacterDraftStatus.currentInUse.symbol != CharacterDraftStatus.notSaved.symbol)
+        #expect(CharacterDraftStatus.currentInUse.symbol == "checkmark.circle.fill")
+        #expect(CharacterDraftStatus.sampleSelected.symbol == "checkmark.circle.fill")
+        #expect(CharacterDraftStatus.notSaved.symbol == "pencil.circle")
 
-        try expectStatus(CharacterDraftStatus.currentInUse.color, in: .aqua, red: 31, green: 122, blue: 51)
-        try expectStatus(CharacterDraftStatus.currentInUse.color, in: .darkAqua, red: 74, green: 222, blue: 128)
+        for status in [CharacterDraftStatus.currentInUse, .sampleSelected] {
+            try expectStatus(status.color, in: .aqua, red: 31, green: 122, blue: 51)
+            try expectStatus(status.color, in: .darkAqua, red: 74, green: 222, blue: 128)
+        }
 
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let appearance = try #require(NSAppearance(named: name))
