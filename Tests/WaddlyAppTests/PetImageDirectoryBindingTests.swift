@@ -9,7 +9,7 @@ import WaddlyCore
 /// write (or sweep) the user's frames there.
 @Test @MainActor func reboundDirectoryWinsOverTheDirectoryAtFirstStoreTouch() async throws {
     _ = NSApplication.shared
-    let domain = "WaddlyTests.directory-binding.\(UUID().uuidString)"
+    let domain = temporaryDefaultsName("directory-binding")
     let defaults = try #require(UserDefaults(suiteName: domain))
     defer { defaults.removePersistentDomain(forName: domain) }
     let sentinel = FileManager.default.temporaryDirectory

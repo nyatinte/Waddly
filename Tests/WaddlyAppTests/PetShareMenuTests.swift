@@ -5,7 +5,7 @@ import WaddlyCore
 
 @Test @MainActor func petContextMenuOffersShareOnlyWhenThePetIsReady() throws {
     _ = NSApplication.shared
-    let suiteName = "WaddlyTests.share-menu.\(UUID().uuidString)"
+    let suiteName = temporaryDefaultsName("share-menu")
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let app = makeTestApp(settings: AppSettings(defaults: defaults))

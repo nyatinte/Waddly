@@ -38,7 +38,7 @@ enum CaptureHarness {
     }
 
     static func localized(_ language: AppLanguage) throws -> LocalizationController {
-        let name = "WaddlyTests.capture.\(UUID().uuidString)"
+        let name = temporaryDefaultsName("capture")
         let settings = try AppSettings(defaults: #require(UserDefaults(suiteName: name)))
         settings.appLanguage = language
         let resources = try #require(Bundle(url: repositoryRoot.appendingPathComponent("macos")))

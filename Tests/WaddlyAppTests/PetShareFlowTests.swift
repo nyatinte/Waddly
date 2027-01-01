@@ -14,7 +14,7 @@ private struct ShareFixture {
 
     static func make(effects: PetShareEffects) throws -> ShareFixture {
         _ = NSApplication.shared
-        let suiteName = "WaddlyTests.share-flow.\(UUID().uuidString)"
+        let suiteName = temporaryDefaultsName("share-flow")
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         let resources = try #require(Bundle(url: SetupWizardFixture.root().appendingPathComponent("macos")))
         let localization = LocalizationController(
@@ -221,7 +221,7 @@ private func writeStub(_ url: URL) throws {
 
 @Test @MainActor func sharePostButtonUsesTheXBrandFill() throws {
     _ = NSApplication.shared
-    let suiteName = "WaddlyTests.share-brand.\(UUID().uuidString)"
+    let suiteName = temporaryDefaultsName("share-brand")
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let resources = try #require(Bundle(url: SetupWizardFixture.root().appendingPathComponent("macos")))
@@ -316,7 +316,7 @@ private func writeStub(_ url: URL) throws {
 
 @Test @MainActor func shareActionsReportHoverWithoutMovingTheLayout() throws {
     _ = NSApplication.shared
-    let suiteName = "WaddlyTests.share-hover.\(UUID().uuidString)"
+    let suiteName = temporaryDefaultsName("share-hover")
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let resources = try #require(Bundle(url: SetupWizardFixture.root().appendingPathComponent("macos")))
@@ -350,7 +350,7 @@ private func writeStub(_ url: URL) throws {
 
 @Test @MainActor func sharePostDisabledContrastPassesInBothAppearances() throws {
     _ = NSApplication.shared
-    let suiteName = "WaddlyTests.share-contrast.\(UUID().uuidString)"
+    let suiteName = temporaryDefaultsName("share-contrast")
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { defaults.removePersistentDomain(forName: suiteName) }
     let resources = try #require(Bundle(url: SetupWizardFixture.root().appendingPathComponent("macos")))

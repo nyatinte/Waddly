@@ -156,7 +156,7 @@ import Testing
     private let directory: URL
 
     init(presenter: WindowPresenter = .invisible) throws {
-        domain = "WaddlyTests.alwaysOnTop.\(UUID().uuidString)"
+        domain = temporaryDefaultsName("alwaysOnTop")
         defaults = try #require(UserDefaults(suiteName: domain))
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let settings = AppSettings(defaults: defaults)
