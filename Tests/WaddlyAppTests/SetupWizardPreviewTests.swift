@@ -116,6 +116,28 @@ import WaddlyCore
         #expect(wizard.previewPane.hasPet)
     }
 
+    @Test func setupPetStepKeepsThePetBelowTheStageLabel() throws {
+        let wizard = try Fixture.makeWizard(savedStep: SetupWizardController.Step.pet.rawValue)
+        defer { wizard.close() }
+        let content = try #require(wizard.window?.contentView)
+        CaptureHarness.settle(content)
+        let pane = try #require(Self.previewPane(in: content))
+        try pane.showPet(Fixture.sheetImages(), caption: "")
+        pane.setStageLabel("Selected sample")
+        CaptureHarness.settle(content)
+        let label = try #require(pane.subviews.compactMap { $0 as? NSTextField }
+            .first { $0.stringValue == "Selected sample" })
+        let pet = try #require(pane.subviews.first { $0 is PreviewImageView })
+        #expect(pet.frame.height == 200)
+        #expect(label.frame.minY - pet.frame.maxY >= DesignTokens.Spacing.sm)
+        // A taller pane would push the setup header and footer toward the window edges.
+        #expect(pane.frame.height == 332)
+    }
+
+    private static func previewPane(in view: NSView) -> SetupPreviewPane? {
+        (view as? SetupPreviewPane) ?? view.subviews.lazy.compactMap { previewPane(in: $0) }.first
+    }
+
     @Test func demoPetIsShownWithoutRegisteringIt() throws {
         let wizard = try Fixture.makeWizard(demoURL: Fixture.sheetURL())
         defer { wizard.close() }
