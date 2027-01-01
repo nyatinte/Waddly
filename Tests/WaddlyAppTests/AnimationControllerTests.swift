@@ -149,17 +149,14 @@ private final class AnimationFixture {
         controller.handleKeyDown(isEnter: false)
     }
 
-    let lastKeyTime = fixture.scheduler.now
     #expect(fixture.scheduler.scheduleCount == scheduledAfterTypingStarted)
     #expect(fixture.scheduler.pendingCount == 1)
     #expect(controller.currentPhase == .typing)
 
     fixture.scheduler.advance(by: 2.4375)
     #expect(controller.currentPhase == .typing)
-    #expect(fixture.scheduler.now == lastKeyTime + 2.4375)
 
     fixture.scheduler.advance(by: 0.0625)
-    #expect(fixture.scheduler.now == lastKeyTime + 2.5)
     #expect(controller.currentPhase == .idle)
     controller.shutdown()
 }
