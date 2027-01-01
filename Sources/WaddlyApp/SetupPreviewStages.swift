@@ -1,4 +1,17 @@
 import AppKit
+import WaddlyCore
+
+extension PetImageSet {
+    /// The nine cells in the order the sheet is read: idle ×2, typing ×4, Enter ×1, sleep ×2.
+    var sheetOrderedFrames: [NSImage] {
+        var frames: [NSImage] = []
+        frames.append(contentsOf: self[.idle].prefix(2))
+        frames.append(contentsOf: self[.typing].prefix(4))
+        frames.append(contentsOf: self[.enter].prefix(1))
+        frames.append(contentsOf: self[.sleep].prefix(2))
+        return frames
+    }
+}
 
 // MARK: - Empty stage
 

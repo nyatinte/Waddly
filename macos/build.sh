@@ -25,7 +25,9 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources/prompts"
 
-swift build --package-path "$ROOT" --configuration release --product Waddly
+# The native build system records the SDK's LC_BUILD_VERSION, which macOS 26 needs to enable
+# the system materials and Liquid Glass styles. Drop the flag once SwiftPM's default does the same.
+swift build --build-system native --package-path "$ROOT" --configuration release --product Waddly
 cp "$ROOT/.build/release/Waddly" "$APP/Contents/MacOS/Waddly"
 
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
