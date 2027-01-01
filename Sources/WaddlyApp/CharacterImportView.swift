@@ -82,13 +82,12 @@ struct CharacterImportView: View {
                 .padding(.horizontal, LayoutMetrics.contentInset)
                 .padding(.bottom, LayoutMetrics.sectionGap)
                 .frame(maxHeight: .infinity)
-            Divider()
+            legacyActionDivider()
             footer
                 .padding(.horizontal, LayoutMetrics.contentInset)
                 .padding(.vertical, LayoutMetrics.footerInset)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { model.refreshClipboardAvailability(from: pasteboard) }
         .onDisappear(perform: onPreviewHostDisappear)
         .onChange(of: model.acquisitionRevision) { _, _ in
@@ -169,6 +168,7 @@ extension CharacterImportView {
                     Button(localization.string(for: .characterKeepImage)) {
                         isReplacing = false
                     }
+                    .windowActionStyle(prominent: false)
                     .controlSize(.large)
                     .accessibilityIdentifier("characterKeepImage")
                 }
@@ -211,6 +211,7 @@ extension CharacterImportView {
                 Text(localization.string(for: .characterChooseFile))
                     .actionLabel()
             }
+            .windowActionStyle(prominent: false)
             .controlSize(.large)
             .accessibilityIdentifier("characterChooseFile")
             pasteControl
@@ -219,9 +220,7 @@ extension CharacterImportView {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(model.isDropTargeted
-                    ? Color.accentColor.opacity(0.12)
-                    : Color(nsColor: .controlBackgroundColor))
+                .fill(dropSurfaceColor)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
@@ -280,6 +279,7 @@ extension CharacterImportView {
                     Text(localization.string(for: .characterReplace))
                         .actionLabel()
                 }
+                .windowActionStyle(prominent: false)
                 .controlSize(.large)
                 .accessibilityIdentifier("characterChooseFile")
                 Button {
@@ -288,6 +288,7 @@ extension CharacterImportView {
                     Text(localization.string(for: .characterAdjustFrames))
                         .actionLabel()
                 }
+                .windowActionStyle(prominent: false)
                 .controlSize(.large)
                 .disabled(!model.canAdjustFrames)
                 .accessibilityIdentifier("characterAdjustFrames")
@@ -307,9 +308,7 @@ extension CharacterImportView {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(model.isDropTargeted
-                    ? Color.accentColor.opacity(0.12)
-                    : Color(nsColor: .controlBackgroundColor))
+                .fill(dropSurfaceColor)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
@@ -324,6 +323,16 @@ extension CharacterImportView {
         } isTargeted: { targeted in
             model.setDropTargeted(targeted)
         }
+    }
+
+    private var dropSurfaceColor: Color {
+        if model.isDropTargeted {
+            return Color.accentColor.opacity(0.12)
+        }
+        if #available(macOS 26.0, *) {
+            return .clear
+        }
+        return Color(nsColor: .controlBackgroundColor)
     }
 
     /// The clipboard import is the second way into the same zone, not a third button elsewhere.
