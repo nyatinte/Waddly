@@ -110,13 +110,24 @@ public enum PetFrameSourceDecoder {
                   pngData as CFData,
                   [kCGImageSourceShouldCache: false] as CFDictionary
               ),
-              CGImageSourceGetType(source) as String? == UTType.png.identifier
-        else { return nil }
-        return CGImageSourceCreateImageAtIndex(
-            source,
-            0,
-            [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
-        )
+              CGImageSourceGetType(source) as String? == UTType.png.identifier,
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        decodeNow(image)
+        return image
+    }
+
+    /// Core Graphics decodes a PNG on its first draw, even with `kCGImageSourceShouldCacheImmediately`.
+    /// Drawing once here keeps that cost on the caller's background task instead of the main thread.
+    private static func decodeNow(_ image: CGImage) {
+        CGContext(
+            data: nil,
+            width: 1,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )?.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 
     /// The raster behind a loaded frame image, for individual-frame editing sources.
