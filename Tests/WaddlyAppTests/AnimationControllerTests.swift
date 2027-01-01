@@ -15,6 +15,7 @@ private final class ManualAnimationScheduler: AnimationScheduling {
     var now: TimeInterval = 0
     private var jobs: [Job] = []
     private(set) var cancelledActions: [@MainActor () -> Void] = []
+    private(set) var scheduleCount = 0
     var pendingCount: Int {
         jobs.count
     }
@@ -24,6 +25,7 @@ private final class ManualAnimationScheduler: AnimationScheduling {
         repeats: Bool,
         action: @escaping @MainActor () -> Void
     ) -> AnimationCancellation {
+        scheduleCount += 1
         let id = UUID()
         jobs.append(Job(id: id, deadline: now + interval, interval: repeats ? interval : nil, action: action))
         return AnimationCancellation { [weak self] in
@@ -133,6 +135,30 @@ private final class AnimationFixture {
     fixture.scheduler.advance(by: 0.02)
     #expect(fixture.view.image === fixture.images[.typing][0])
     fixture.controller.shutdown()
+}
+
+@Test @MainActor func rapidTypingBurstReusesOnePhaseTimerAndIdlesOnDeadline() {
+    let fixture = AnimationFixture()
+    let controller = fixture.controller
+    controller.start()
+    controller.handleKeyDown(isEnter: false)
+    let scheduledAfterTypingStarted = fixture.scheduler.scheduleCount
+
+    for _ in 0 ..< 50 {
+        fixture.scheduler.advance(by: 0.03125)
+        controller.handleKeyDown(isEnter: false)
+    }
+
+    #expect(fixture.scheduler.scheduleCount == scheduledAfterTypingStarted)
+    #expect(fixture.scheduler.pendingCount == 1)
+    #expect(controller.currentPhase == .typing)
+
+    fixture.scheduler.advance(by: 2.4375)
+    #expect(controller.currentPhase == .typing)
+
+    fixture.scheduler.advance(by: 0.0625)
+    #expect(controller.currentPhase == .idle)
+    controller.shutdown()
 }
 
 @Test @MainActor func pauseReplacementAndShutdownRejectStaleCallbacks() {
