@@ -1,9 +1,10 @@
 import AppKit
-import SwiftUI
 import Testing
 @testable import WaddlyApp
 import WaddlyCore
 
+/// Clipboard behaviour of the prompt hand-off. The composition itself is covered by
+/// `CharacterStylePromptTests`; this suite keeps the copy action honest about failures.
 @Suite(.serialized) @MainActor struct CharacterPromptTests {
     @Test func copyUsesTheCurrentLanguageWithoutOpeningABrowser() throws {
         let localization = try CaptureHarness.localized(.japanese)
@@ -91,7 +92,7 @@ import WaddlyCore
         #expect(pasteboard.string(forType: .string) == "keep this")
     }
 
-    @Test func changeCharacterOffersPromptsWithSavedAndStagedImagesWithoutCommitting() async throws {
+    @Test func changeCharacterPresentsOneGenerationWindowAndRefreshesClipboard() throws {
         let stored = try SetupWizardFixture.sheetImages()
         var commitCount = 0
         let model = CharacterImportModel(currentImages: { stored }, commit: { _ in
@@ -102,47 +103,74 @@ import WaddlyCore
         let pasteboard = try CaptureHarness.pasteboard(holdsSheet: true)
         defer { pasteboard.releaseGlobally() }
         let controller = CharacterImportWindowController(
-            model: model, localization: localization, presenter: .invisible,
-            pasteboard: pasteboard, promptResourcesURL: SetupWizardFixture.root(), onClose: {}
+            model: model,
+            localization: localization,
+            presenter: .invisible,
+            pasteboard: pasteboard,
+            promptResourcesURL: SetupWizardFixture.root(),
+            onClose: {}
         )
         controller.focus()
         defer {
             model.discard()
             controller.close()
         }
-        let content = try #require(controller.window?.contentView)
-        let host = try #require(content.subviews.first as? NSHostingView<CharacterImportWindowContent>)
-        #expect(model.hasStagedCandidate)
-        #expect(!model.isDirty)
         model.refreshClipboardAvailability(from: pasteboard)
         #expect(model.clipboardHasImage)
-        // Exercise the action used by the actual card, including its parent callback.
-        var card = host.rootView.content.promptCard
-        card.announce = { _ in }
-        card.copyPrompt()
+        let staged = try #require(model.stagedFrames)
+
+        controller.presentCharacterGeneration()
+        let generation = try #require(controller.generationWindow)
+        #expect(controller.generationWindow === generation)
+
+        controller.presentCharacterGeneration()
+        #expect(controller.generationWindow === generation)
+
+        generation.model.copyPrompt()
         let prompt = SpriteSheetPrompt.load(for: localization, resourcesAt: SetupWizardFixture.root())
         #expect(pasteboard.string(forType: .string) == prompt)
         #expect(!model.clipboardHasImage)
+        #expect(try CharacterImportModel.sameFrames(#require(model.stagedFrames), staged))
         #expect(!model.isDirty)
         #expect(commitCount == 0)
 
-        try await model.stageFiles(at: [SetupWizardFixture.sheetURL()])
-        let draft = try #require(model.stagedFrames)
-        let frame = try #require(stored[.idle].first)
-        try pasteboard.setData(#require(PetSpriteSheetImporter.pngData(for: frame)), forType: .png)
-        model.refreshClipboardAvailability(from: pasteboard)
-        #expect(model.clipboardHasImage)
-        var announcements: [String] = []
-        card.announce = { announcements.append($0) }
-        card.openBrowser = { _ in false }
-        card.openInChatGPT()
-        #expect(!model.clipboardHasImage)
+        controller.close()
+        #expect(controller.generationWindow == nil)
+    }
+
+    @Test func setupPresentsOneGenerationWindowAndRefreshesClipboardWithoutStaging() async throws {
+        let state = SetupWizardFixture.State()
+        let wizard = try SetupWizardFixture.makeWizard(state: state)
+        defer { wizard.close() }
+        wizard.beginCharacterImport()
+        try await wizard.characterImportModel.stageFiles(at: [SetupWizardFixture.sheetURL()])
+        let staged = try #require(wizard.characterImportModel.stagedFrames)
+        let frame = try #require(staged[.idle].first)
+        let pasteboard = wizard.pasteboard
+        let pngData = try #require(PetSpriteSheetImporter.pngData(for: frame))
+        #expect(pasteboard.setData(pngData, forType: .png))
+        wizard.characterImportModel.refreshClipboardAvailability(from: pasteboard)
+        #expect(wizard.characterImportModel.clipboardHasImage)
+
+        wizard.presentCharacterGeneration()
+        let generation = try #require(wizard.generationWindow)
+        #expect(generation.model.style == .pixelArt)
+        wizard.presentCharacterGeneration()
+        #expect(wizard.generationWindow === generation)
+
+        generation.model.copyPrompt()
+        let prompt = SpriteSheetPrompt.load(
+            for: wizard.localization,
+            resourcesAt: SetupWizardFixture.root()
+        )
         #expect(pasteboard.string(forType: .string) == prompt)
-        #expect(announcements == [localization.string(for: .setupOpenFailed)])
-        #expect(model.isDirty)
-        #expect(try CharacterImportModel.sameFrames(#require(model.stagedFrames), draft))
-        #expect(CharacterImportModel.sameFrames(model.committedBaseline, stored))
-        #expect(commitCount == 0)
+        #expect(!wizard.characterImportModel.clipboardHasImage)
+        #expect(try CharacterImportModel.sameFrames(#require(wizard.characterImportModel.stagedFrames), staged))
+        #expect(state.confirmCount == 0)
+        #expect(state.commitCharacterCount == 0)
+
+        wizard.close()
+        #expect(wizard.generationWindow == nil)
     }
 
     private func queryItem(named name: String, in url: URL) -> String? {
