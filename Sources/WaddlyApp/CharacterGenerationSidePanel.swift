@@ -140,7 +140,7 @@ struct GenerationPromptCard: View {
             }
             Text(model.localization.string(for: .characterGenerationFooter))
                 .font(DesignTokens.Typography.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(DesignTokens.Spacing.lg)

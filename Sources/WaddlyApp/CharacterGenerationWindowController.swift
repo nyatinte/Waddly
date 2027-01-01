@@ -47,6 +47,10 @@ final class CharacterGenerationWindowController: NSWindowController, NSWindowDel
         model.refreshLocalization()
     }
 
+    @objc override func cancelOperation(_ sender: Any?) {
+        close()
+    }
+
     func windowWillClose(_ notification: Notification) {
         model.stopPlayback()
         window?.contentView = nil

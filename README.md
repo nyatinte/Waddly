@@ -59,7 +59,7 @@ Waddly includes a dedicated **Create your character** window for choosing a styl
 2. Under **2. Create from**, choose **Text description**, **Reference image**, or **Image + text**. This only changes the guidance on screen; every style keeps the same nine poses.
 3. Under **Describe your character**, write what you want in up to 500 characters.
 4. Read the composed prompt under **Generation prompt**. It is the shared contract followed by the selected style's `[Art style]` block. Waddly replaces `{{character}}` with your description; if you leave the field empty, the prompt keeps its default line (`<replace this line>`).
-5. Choose **Copy prompt** (clipboard only) or **Open in ChatGPT** (opens chatgpt.com with the composed prompt, including your description, in the page URL), then paste it into your image generation service.
+5. Choose **Copy prompt** to put the composed prompt on your clipboard, then paste it into your image generation service. Or choose **Open in ChatGPT** to open chatgpt.com with the composed prompt, including your description, pre-filled in the page URL.
 6. Generate a 3×3 transparent PNG and import it into Waddly. The result goes through the same preview, frame adjustment, and Apply flow as any other sheet.
 
 Choosing a style, writing a description, and copying the prompt never change your current pet or a staged image. Waddly never sends your images.

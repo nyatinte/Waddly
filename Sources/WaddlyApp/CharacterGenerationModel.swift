@@ -28,7 +28,7 @@ enum CharacterGenerationInput: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The guidance shown under the description editor. Switching the input mode changes this
+    /// The guidance shown above the description editor. Switching the input mode changes this
     /// helper text, not the prompt's shared nine-pose contract.
     var guidanceKey: LocalizationKey {
         switch self {

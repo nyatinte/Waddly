@@ -17,8 +17,10 @@ struct CharacterGenerationView: View {
                     leftColumn
                 }
                 .frame(maxWidth: .infinity)
-                rightColumn
-                    .frame(width: LayoutMetrics.previewWidth)
+                ScrollView {
+                    rightColumn
+                }
+                .frame(width: LayoutMetrics.previewWidth)
             }
             .padding(.horizontal, LayoutMetrics.contentInset)
             .padding(.vertical, LayoutMetrics.sectionGap)

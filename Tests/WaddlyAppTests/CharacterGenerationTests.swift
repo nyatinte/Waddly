@@ -113,6 +113,31 @@ import Testing
         #expect(closeCount == 1)
     }
 
+    @Test func cancelOperationClosesTheWindowAndTriggersTeardown() throws {
+        let model = try model(localization: CaptureHarness.localized(.english))
+        var closeCount = 0
+        let controller = CharacterGenerationWindowController(model: model, presenter: .invisible) {
+            closeCount += 1
+        }
+        let window = controller.window
+        controller.cancelOperation(nil)
+        #expect(closeCount == 1)
+        #expect(window?.delegate == nil)
+    }
+
+    @Test func closingTheWindowStopsActivePlayback() throws {
+        let model = try model(
+            localization: CaptureHarness.localized(.english),
+            sleep: { _ in }
+        )
+        model.loadSamplesIfNeeded()
+        let controller = CharacterGenerationWindowController(model: model, presenter: .invisible) {}
+        model.play(.preview, reduceMotion: false)
+        #expect(model.playingTarget == .preview)
+        controller.close()
+        #expect(model.playingTarget == nil)
+    }
+
     @Test func setupPresentsOneGenerationWindowAndReusesIt() throws {
         var presented: [CharacterGenerationWindowController] = []
         let wizard = try SetupWizardFixture.makeWizard(presentGeneration: { presented.append($0) })
@@ -245,10 +270,11 @@ import Testing
         model.openInChatGPT()
         #expect(clipboardChanges == 2)
     }
+}
 
-    // MARK: - Fixtures
-
-    private func model(
+@MainActor
+private extension CharacterGenerationTests {
+    func model(
         localization: LocalizationController,
         resourcesURL: URL? = nil,
         pasteboard: NSPasteboard? = nil,
@@ -268,7 +294,7 @@ import Testing
         )
     }
 
-    private func makePromptResources() throws -> URL {
+    func makePromptResources() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("WaddlyTests.generation.\(UUID().uuidString)", isDirectory: true)
         let prompts = root.appendingPathComponent("prompts", isDirectory: true)
@@ -285,7 +311,7 @@ import Testing
         return root
     }
 
-    private func namedPasteboard() -> NSPasteboard {
+    func namedPasteboard() -> NSPasteboard {
         NSPasteboard(name: NSPasteboard.Name("WaddlyTests.generation.\(UUID().uuidString)"))
     }
 }
