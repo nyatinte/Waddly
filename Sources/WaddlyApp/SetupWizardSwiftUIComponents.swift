@@ -69,15 +69,6 @@ extension SetupWizardScreen {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(controller.localizedString(key))
     }
-
-    func errorMessage(_ key: LocalizationKey) -> some View {
-        Label(controller.localizedString(key), systemImage: "exclamationmark.triangle.fill")
-            .font(.caption)
-            .foregroundStyle(DesignTokens.Status.critical)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(controller.localizedString(key))
-    }
 }
 
 @MainActor
@@ -93,6 +84,7 @@ extension SetupWizardScreen {
             Text(verbatim: title)
                 .actionLabel()
         }
+        .windowActionStyle(prominent: false)
         .controlSize(.large)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: title))
@@ -121,7 +113,7 @@ extension SetupWizardScreen {
             }
             .actionLabel()
         }
-        .buttonStyle(.borderedProminent)
+        .windowActionStyle(prominent: true)
         .controlSize(.large)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: title))
@@ -131,7 +123,8 @@ extension SetupWizardScreen {
 
 @MainActor
 extension SetupWizardScreen {
-    /// The one footer position: navigation left, the primary action right, always above a divider.
+    /// The one footer position: navigation left, the primary action right. A divider separates it from
+    /// the page except on macOS 26 and later, where the system material does.
     var nextButtonKey: LocalizationKey {
         if controller.isMonitoringSettings {
             return .setupClose
@@ -146,6 +139,7 @@ extension SetupWizardScreen {
                     Text(verbatim: controller.localizedString(.setupBack))
                         .actionLabel()
                 }
+                .windowActionStyle(prominent: false)
                 .controlSize(.large)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Text(verbatim: controller.localizedString(.setupBack)))
@@ -157,6 +151,7 @@ extension SetupWizardScreen {
                     Text(verbatim: controller.localizedString(.setupLater))
                         .actionLabel()
                 }
+                .windowActionStyle(prominent: false)
                 .controlSize(.large)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Text(verbatim: controller.localizedString(.setupLater)))
@@ -168,7 +163,7 @@ extension SetupWizardScreen {
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Text(verbatim: controller.localizedString(nextButtonKey)))
-            .buttonStyle(.borderedProminent)
+            .windowActionStyle(prominent: true)
             .controlSize(.large)
             .disabled(
                 !controller.isMonitoringSettings && ((controller.currentStep == .pet && !controller.hasImage)
