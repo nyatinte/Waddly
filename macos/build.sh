@@ -25,13 +25,18 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources/prompts"
 
-swift build --package-path "$ROOT" --configuration release --product Waddly
+# The native build system records the SDK's LC_BUILD_VERSION, which macOS 26 needs to enable
+# the system materials and Liquid Glass styles. Drop the flag once SwiftPM's default does the same.
+swift build --build-system native --package-path "$ROOT" --configuration release --product Waddly
 cp "$ROOT/.build/release/Waddly" "$APP/Contents/MacOS/Waddly"
 
 cp "$ROOT/macos/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
 cp -R "$ROOT/macos/en.lproj" "$ROOT/macos/ja.lproj" "$APP/Contents/Resources/"
 cp "$ROOT"/prompts/*.md "$APP/Contents/Resources/prompts/"
+mkdir -p "$APP/Contents/Resources/assets/character-styles"
+find "$ROOT/assets/character-styles" -maxdepth 1 -name '*.png' ! -name 'contact-sheet.png' \
+  -exec cp {} "$APP/Contents/Resources/assets/character-styles/" \;
 # Demo sprite sheet shown while no pet is registered. It is never imported automatically.
 cp "$ROOT/assets/examples/nyatinte-bot-3x3.png" "$APP/Contents/Resources/demo-pet.png"
 # Remove the SVG tracing canvas and draw white fills before black details.

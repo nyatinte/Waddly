@@ -169,7 +169,7 @@ The system follows Apple's Human Interface Guidelines: native controls, semantic
 3. **Clarity over decoration.** Depth comes from native window layering, tonal surfaces, and 1 px separators, not shadows or gradients.
 4. **Private by default.** Key codes exist only inside the event tap to identify Enter. Never store, log, or transmit them; keep images local.
 5. **Accessible by default.** Every control has a label, every status is more than color, every animation respects Reduce Motion, and every action is reachable from the keyboard.
-6. **No surface is exempt.** The Setup Guide, Character Import, Frame Editor, Share dialog, menus, alerts, and the pet panel all follow this document. The Frame Editor is a dense workspace, not a separate design language.
+6. **No surface is exempt.** The Setup Guide, Character generation, Character Import, Frame Editor, Share dialog, menus, alerts, and the pet panel all follow this document. The Frame Editor is a dense workspace, not a separate design language.
 
 **Reference:** [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/) — Foundations (Accessibility, Color, Dark Mode, Layout, Motion, Privacy, Typography) and Components (Buttons, Menus, Alerts, Windows). The numeric tokens below are the Waddly values; where the HIG gives a default (macOS 13 pt body, 28 × 28 pt default control, 20 × 20 pt minimum), this document narrows it, never widens it.
 
@@ -199,10 +199,12 @@ Waddly uses macOS semantic colors for chrome and text, and a small set of explic
 - Text up to 17 pt: **4.5:1 minimum**. 18 pt or bold: **3:1 minimum**. Check both Light and Dark, and again with Increase Contrast.
 - System green/red are intended for icons and fills. The app's small positive/error text uses the accessible `positive` / `critical` (Light) or `positive-dark` / `critical-dark` (Dark) tokens; `Color.green` and `Color.red` are not text tokens. `DesignTokens.Status` selects the pair for the current appearance and is what the Frame Editor, the Setup Guide (status lines, completion result rows, inline errors, prompt feedback), and Character Import (card state and inline failures) use.
 - Tertiary text is below 4.5:1 on purpose. It is reserved for metadata the user does not need to read to complete a task.
-- Never convey state with color alone. A status is an icon + label (check/circle/triangle), and the label states the state in words.
+- Never convey state with color alone. A status is an icon + label (check/circle/pencil/triangle), and the label states the state in words.
 - Resolve layer colors for the current appearance (`shareLayerColor` in `PetShareDialogComponents.swift`); a `CGColor` captured in one appearance is stale in the other.
 
 **X brand exception.** The share action is X's brand, not Waddly's accent. Use the official X glyph as a template, black with white content in the Light appearance and white with black content in Dark. The disabled pairs are the contract values: Dark `#424242` fill / `#B6B6B6` content (≈5.0:1), Light `#EBEBEB` fill / `#656565` content (≈4.8:1). The Share implementation uses these exact sRGB tokens and asserts the contrast in both appearances. Do not use `controlAccentColor` for this button, and do not alter the glyph shape.
+
+On macOS 26 and later, Setup, Character Import, Character generation, the permission guide, Frame Editor, and Share use the system under-window background material, distinct from Liquid Glass controls; it adapts to the active window and accessibility settings. The setup/character preview uses a clear backdrop and no idle border so the pet reads as content rather than a separate card. Its drop-target highlight remains visible. The generation prompt card and launcher card drop both their card fill and border, while the drop zone and staged file card drop their fill but keep their outline (the drop zone also keeps its drop-target tint); older systems retain the existing card and preview surfaces.
 
 **Checkerboard.** The transparency checkerboard is content, not chrome: `0.22` / `0.30` neutral tiles in Dark and `0.88` / `0.97` in Light. It appears only behind transparent pet previews.
 
@@ -260,7 +262,7 @@ The layout uses a **4 pt base grid** and an **8 pt rhythm**, matching the macOS 
 
 - macOS default control size is **28 × 28 pt**; the minimum is **20 × 20 pt**. Waddly uses 28 pt for auxiliary controls and 36 pt for actions; no clickable control may be smaller than 20 × 20 pt even when its visual is smaller (enlarge the hit area). The permission guide's draggable app icon uses `dragIconSize` (112 pt); its click-through demo ghost uses `dragGhostSize` (64 pt).
 - Leave about 12 pt around bezeled controls and about 24 pt around bezel-less elements' visible edges. Use `action-gap` between actions and `section-gap` between groups.
-- Prefer one primary action. Place it at the trailing edge of a pinned footer; secondary actions go to the leading edge. The share action is centered because it is the single action in that footer (see Components).
+- Prefer one primary action. Place it at the trailing edge of a pinned footer; secondary actions go to the leading edge, except the Setup footer's sample and Later actions, which sit beside the primary action. The share action is centered because it is the single action in that footer (see Components).
 
 **Windows**
 
@@ -268,6 +270,7 @@ The layout uses a **4 pt base grid** and an **8 pt rhythm**, matching the macOS 
 | --- | --- | --- |
 | Setup Guide | 820 × 520 | Fixed, non-restorable; progress header; pinned footer |
 | Character Import / Change Character | 1040 × 640 | Resizable above the minimum; pinned footer |
+| Character generation | `CharacterGenerationMetrics.contentSize` | Resizable above the minimum; centered on first show; opened from the Setup Guide or Change Character |
 | Frame Editor | 1320 × 800 preferred, 1040 × 700 minimum | Resizable; compact layout below 1160 pt |
 | Share | 700 × 380 | Fixed; two equal cards; pinned footer |
 | Pet panel | 180 / 240 / 320 square | Borderless, draggable, no window chrome; always floats above ordinary app windows and is re-ordered above other apps' floating panels when the front app or Space changes |
@@ -304,7 +307,7 @@ The shape language is **soft native**: 6 pt controls, 12 pt cards, 16 pt preview
 
 - Do not introduce 3, 4, 5, 7, 10, 11, or 18 pt radii. The Frame Editor uses 6 for controls and 12 for cards; the Share card uses 12 and its inner surface 8.
 - Brand X is the only pill-shaped action. The movie play overlay is the only circular control.
-- Native controls keep their system shape. Do not override a bezel's radius.
+- Native controls keep their system shape, including the system glass styles in the Frame Editor action bar. Do not override a bezel's radius.
 
 ## Components
 
@@ -320,7 +323,8 @@ The shape language is **soft native**: 6 pt controls, 12 pt cards, 16 pt preview
 | Auxiliary | 28 | `caption`/`body` | Native small control | Zoom, stepper, segmented, canvas tools |
 
 - Side padding is 12 pt; adjacent actions use `action-gap` 8. Apply the label padding via `actionLabel()` in Setup and Character Import, and via the same 36 pt intrinsic height in the Share button.
-- A footer action is right-aligned; a secondary is left-aligned. The share action is centered because it is alone.
+- On macOS 26 and later, the Setup, Character Import, Character generation, Frame Editor, and permission guide action bars and in-body actions use system glass-prominent and glass button styles for primary and secondary actions, and the preview category buttons use the system glass bezel. The primary uses the system accent. Keep the buttons separate rather than placing a large glass slab behind them. Older systems retain native bordered-prominent and bordered styles. Use `windowActionStyle(prominent:)` so the fallback stays consistent; Share's X brand action remains an exception.
+- A footer action is right-aligned; a secondary is left-aligned. In setup, the optional sample action sits beside Next so the two choices read as a group. The share action is centered because it is alone.
 - Disabled actions keep their height and a readable label. Never rely on system disabled dimming for a brand button; the X button draws its own disabled content (see `PetShareActionButton.swift`).
 - `.mini` and `.small` clickable controls are not allowed in new UI. The Frame Editor uses `control-height` 28 for auxiliary controls and 36 pt for Done and Reset.
 
@@ -328,8 +332,8 @@ The shape language is **soft native**: 6 pt controls, 12 pt cards, 16 pt preview
 
 A pinned footer is the default action area for setup-class windows:
 
-- Full-width 1 px separator, `footer-inset` 12 above and below, a 36 pt row, content inset 24.
-- Primary action at the trailing edge, secondary at the leading edge, 8 pt gap.
+- Full-width 1 px separator, `footer-inset` 12 above and below, a 36 pt row, content inset 24. On macOS 26 and later, Setup and Character Import omit the separator because the system material separates the footer; Share keeps its separator.
+- Primary action at the trailing edge; in setup, the sample action sits beside it with an 8 pt gap. Cancel stays at the leading edge in Change Character.
 - The footer belongs to the window, not to the scrollable content. The content above must never hide it.
 - Setup and Change Character share the generation/import screen. Its acquisition column scrolls when needed; setup keeps the sample action visible in the footer. A selected sample or image stays a draft until Next or Apply.
 - Share uses the same footer geometry but centers its single brand action; the composer-failure status sits on the left and wraps to two lines.
@@ -343,10 +347,10 @@ A pinned footer is the default action area for setup-class windows:
 
 ### Status and inline errors
 
-- Status = icon + text. Positive: check + `positive`; pending: circle + secondary; critical: triangle + `critical`.
+- Status = icon + text. Positive: check + `positive`; pending: circle (a pencil for an unsaved Character Import draft) + secondary; critical: triangle + `critical`.
 - A set of results (the Setup completion page) is one card, not loose lines: `controlBackgroundColor`, 1 px separator, radius 12, rows `sm` apart on a shared left edge. The card is the group; it does not replace the status color or the spoken label.
 - The label states the state in words ("Input Monitoring: allowed"), not just a color.
-- Character Import says which side a complete frame set is on: **Currently in use** with the positive check while it is the saved pet, and **Changes not saved** with the pending circle while it is a draft or its last save failed. Change Character's Apply is disabled until there is a difference; Setup's Continue still commits an unchanged, valid pet so the step can advance.
+- Character Import says which side a complete frame set is on: **Currently in use** with the positive check while it is the saved pet; the setup sample shows a checked **Selected · save with Next** state until a save is attempted; other drafts or a failed save say **Changes not saved** with a pencil icon. Change Character's Apply is disabled until there is a difference; Setup's Continue still commits an unchanged, valid pet so the step can advance. The final screen says **Setup complete** only after keyboard reactions are confirmed; otherwise it says the pet is ready and explains the remaining monitoring step.
 - Recoverable failures stay **inline** in the current step: caption size, critical color, one native accessibility announcement, previous state preserved.
 - Use a native `NSAlert` only for destructive or blocking decisions (discard a draft, save failed, login item). Do not use a modal for a recoverable import/copy/browser failure.
 - Never truncate instructions. Share recovery text wraps or uses the card's detail row rather than an ellipsis.
@@ -361,16 +365,33 @@ A pinned footer is the default action area for setup-class windows:
 ### Drag sources and drop zones
 
 - The drag source is a visible app icon with an accessibility label and a manual fallback.
-- Drop zones use `controlBackgroundColor` or an accent tint at 0.12, a 1.5 pt dashed separator outline, and radius 12. Hover increases the outline to accent; the preview and the file stay unchanged until the drop succeeds.
+- Drop zones use `controlBackgroundColor` (clear on macOS 26 and later, keeping the outline and drop-target tint) or an accent tint at 0.12, a 1.5 pt dashed separator outline, and radius 12. Hover increases the outline to accent; the preview and the file stay unchanged until the drop succeeds.
 - Keep the drop target live across the relevant window; show the failure inline on the step where it happened.
 
 ### Frame editor controls
 
-- Done and Reset are 36 pt actions in the title bar or a pinned footer. Pick one pattern per window; do not mix a 22 pt title-bar button with a 36 pt footer action.
+- Done and Reset are 36 pt actions in the title bar or a pinned footer. Pick one pattern per window; do not mix a 22 pt title-bar button with a 36 pt footer action. The Frame Editor uses the shared window action styles described under Actions.
 - Zoom, numeric fields, steppers, and view toggles are 28 pt auxiliary controls with at least a 20 × 20 pt hit area.
 - Crop handles may be visually 8–10 pt, but their hit area must be at least 20 × 20 pt.
 - Canvas guides and the checkerboard are content: 1–2 px lines and the defined checkerboard values are allowed.
 - Labels use `caption` 11 or `body` 13; there is no 9/10 pt text.
+
+### Character generation window
+
+The dedicated surface for choosing a style and composing the generation prompt. The Setup Guide's **Create a character** card and Change Character's **Create another character** card both open it through **Open character generator…**, and it never stages or applies a pet. Implementation: `CharacterGenerationView` in `CharacterGenerationWindowController`.
+
+- **Window:** `CharacterGenerationMetrics.contentSize`, resizable above that minimum, centered on first show, native title bar titled **Create your character**. It has no pinned footer: the actions live in the prompt card, and the native title-bar close button, ⌘W, or Escape (`.onExitCommand` and `cancelOperation(_:)`) closes it. There are no custom circular Back or Close buttons; the movie play overlay is the only circular control.
+- **Surface:** the root uses `.windowContentBackground()` (the system under-window material on macOS 26 and later, the window background color before). The prompt card and launcher card use `promptCardSurface()`, which drops the outer card fill and border on macOS 26 and later while older systems keep the tonal card surface. The selectable monospace prompt box keeps its `textBackgroundColor` surface and `separatorColor` stroke on every system.
+- **Frame:** header, a 1 px divider, then a two-column body with `column-gap`; both columns scroll vertically when needed, and the right column keeps `preview-width`. Content uses `content-inset` and `section-gap` between groups.
+- **Header:** the title is `display`; the subtitle is `body` in the secondary color.
+- **Style gallery:** a 3 × 2 grid of whole-card buttons, one per style. Cards use `Radius.card` and a 1 px `separatorColor` border on the window background; the selected card adds `DesignTokens.Selection.fill` plus an accent stroke and a `checkmark.circle.fill` badge. The sample thumbnail sits on `textBackgroundColor` with `Radius.surface`, and the style name is `caption`. Hovering a card plays that style's nine-pose showcase in its thumbnail and stops when the pointer leaves; Reduce Motion leaves it static, and toggling Reduce Motion stops active playback. Selection exposes `.isSelected` and the identifier `generationStyle-<slug>`.
+- **Input picker:** three whole-card buttons for **Text description**, **Reference image**, and **Image + text**, using the same card and selected treatment, `heading` titles, `caption` details, and at least `CharacterGenerationMetrics.inputCardMinHeight`. Identifiers are `generationInput-text`, `generationInput-referenceImage`, and `generationInput-imageAndText`.
+- **Description editor:** a `body` `TextEditor` on `textBackgroundColor` with `Radius.surface` and a `separatorColor` stroke, a tertiary placeholder, and a right-aligned `caption` counter (the model clamps at 500). A `caption` helper above the editor reads `model.inputGuidanceKey`, so changing **2. Create from** updates the on-screen guidance. Identifiers `generationCharacter`, `generationCharacterCount`, and `generationInputGuidance`.
+- **Preview:** the selected style's bundled sample in a `controlBackgroundColor` card (`Radius.card`, separator stroke) plus a nine-frame strip of buttons (`Radius.control`, `textBackgroundColor`, accent stroke when selected, `.isSelected`, identifiers `generationFrame-0` through `generationFrame-8`). Hovering the large card plays the selected style's showcase (playback wins over the strip selection) and stops on exit; Reduce Motion leaves it static, and toggling Reduce Motion stops active playback. The strip inspects the bundled sample; it never shows the generated sheet.
+- **Prompt card:** uses `promptCardSurface()` with `lg` padding, a `title` heading, a `caption` explanation, and the composed prompt in `mono` inside a selectable scroll area on `textBackgroundColor` (`Radius.surface`, separator stroke). Actions are 36 pt `action` buttons wrapped in `ViewThatFits(in: .horizontal)` with a `VStack` fallback: **Open in ChatGPT** is the one primary (`windowActionStyle(prominent: true)`) and **Copy prompt** is secondary (`windowActionStyle(prominent: false)`). Copy feedback is a status row (`caption`, positive check or critical triangle) that announces only failures; the footer note is `caption` secondary.
+- **Typography:** `display` for the window title, `title` for section headings, `heading` for input-card titles, `body` for the subtitle and the editor, `callout` for the compact selection glyph, `caption` for metadata, and `mono` for the prompt.
+- **Accessibility:** every card is a whole-card button with a label; the current choice exposes `.isSelected`; decorative sample images and glyphs are hidden; the prompt text is selectable; copy and open keep the identifiers `generationCopyPrompt` and `generationOpenInChatGPT`, and the screen root is `characterGenerationView`.
+- **Tokens only:** spacing, type, radius, control heights, and colors come from `LayoutMetrics` and `DesignTokens`. `CharacterGenerationMetrics` holds only this surface's geometry.
 
 ### X share action
 
@@ -411,7 +432,7 @@ A pinned footer is the default action area for setup-class windows:
 ## Platform & Appearance
 
 - **Platform:** macOS 14+, Apple Silicon, Swift 6, AppKit + SwiftUI, no third-party dependencies.
-- **Appearance:** Light, Dark, and Increase Contrast. Use semantic colors; resolve `CGColor` per appearance. The pet art and the checkerboard are the only fixed-color surfaces.
+- **Appearance:** Light, Dark, Increase Contrast, and Reduce Transparency. Use semantic colors; resolve `CGColor` per appearance. The pet art and the checkerboard are the only fixed-color surfaces. Use Liquid Glass sparingly for functional controls, not for pet art, previews, or general card backgrounds.
 - **Accent:** `controlAccentColor` is user-configurable. Use it for system actions and selection, never for the X brand.
 - **Localization:** English and Japanese. Update `macos/en.lproj/Localizable.strings` and `macos/ja.lproj/Localizable.strings` together; run the localization generator.
 - **Windows:** native title bars for setup-class windows; borderless only for the pet panel. Fixed windows are non-restorable. The permission guide may float beside System Settings.
@@ -451,6 +472,7 @@ Apple's macOS baselines and Waddly's stricter values:
 | --- | --- | --- | --- | --- | --- | --- |
 | Setup Guide (Pet / Keyboard reactions / Ready) | SwiftUI in AppKit window | 820 × 520 fixed | `LayoutMetrics` 24/16/20/8/36/12 | display 25, body 13, caption 11 | 36 pt | ✅ layout/actions; 🟡 type literals |
 | Character Import / Change Character | SwiftUI + AppKit preview | 1040 × 640 min | `LayoutMetrics` | title 15, body 13, caption 11 | 36 pt | ✅ |
+| Character generation | SwiftUI in AppKit window | `CharacterGenerationMetrics.contentSize` min; resizable | `LayoutMetrics` + `DesignTokens`; geometry in `CharacterGenerationMetrics` | `DesignTokens.Typography` | 36 pt actions with `windowActionStyle` | ✅ tokens, macOS 26 material/glass; screenshot in PR |
 | Frame Editor | SwiftUI + AppKit canvas | 1320 × 800 preferred, 1040 × 700 min | `LayoutMetrics` + `DesignTokens`; geometry-only constants | 11/13/15 | 28 auxiliary, 36 actions | ✅ dense workspace variant |
 | Share | AppKit | 700 × 380 fixed | `LayoutMetrics` 24/36/8/12 | 13/11 | 36 pt + X brand pill | ✅ layout/actions and recovery text |
 | Status menu / pet context menu / main menu | AppKit native | — | Native | Native | Native | ✅ |
@@ -470,6 +492,7 @@ Legend: ✅ conforms and is covered by code/tests; 🟡 known migration (the row
 - Setup's status lines use `DesignTokens.Status`, and the completion page's result rows are captured by `CaptureHarness` in both monitoring outcomes.
 - Character Import's status text — the staged card's `positive` label and its `critical` inline failures — and the setup prompt feedback all use `DesignTokens.Status`; no `.green`/`.red` status text remains, and `DesignTokensStatusTests` pins the documented Light/Dark pairs.
 - Character Import states the saved pet or an unsaved draft with `DesignTokens.Status`; Change Character disables Apply when there is nothing to save, while Setup's Continue still advances with an unchanged pet. `CharacterDraftStatusTests` covers both hosts.
+- The Character generation window uses `LayoutMetrics` and `DesignTokens` for its frame, cards, controls, and type, and adopts `.windowContentBackground()`, `promptCardSurface()`, and `windowActionStyle(prominent:)`; `CharacterGenerationTests` and `CharacterPromptTests` cover the style/description composition, input guidance, the sample frames, copy feedback, clipboard refresh, and the single shared window opened from Setup and Change Character.
 - Localization keys are checked by the generator; `mise run check` runs format, lint, complexity, safety, tests, and the signed build.
 - Native menus, alerts, and windows inherit AppKit's HIG behavior.
 - The pet panel's floating level and `collectionBehavior` are applied in one place (`applyPetWindowLevel()`) on launch, on every reveal, and before every re-order, so the window server and the app cannot drift apart. `startKeepingPetInFront()` observes app activation and Space changes and puts the pet back on top without activating the app. `PetAlwaysOnTopTests` pins the level, the collection behavior, every reveal path, and the activation/Space re-ordering.

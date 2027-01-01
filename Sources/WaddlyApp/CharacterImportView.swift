@@ -56,21 +56,13 @@ struct CharacterImportView: View {
     /// Setup's Continue commits an unchanged, valid pet so the step can advance; Change Character's
     /// Apply is only offered when the draft would actually change the saved pet. Both hosts state it.
     var primaryRequiresChange: Bool
+    var showsPrompt = false
+    /// Which host is showing the launcher card, so Setup never mentions a current pet or Apply.
+    var launcherHost: CharacterGenerationLauncherCard.Host = .changeCharacter
+    /// Opens the dedicated generation screen. The card below only explains the hand-off.
+    var onOpenGeneration: @MainActor () -> Void = {}
     var sampleImages: PetImageSet?
-    var promptResourcesURL: URL? = Bundle.main.resourceURL
-    var openBrowser: @MainActor (URL) -> Bool = { NSWorkspace.shared.open($0) }
     var announce: @MainActor (String) -> Void = SetupWizardController.postAccessibilityAnnouncement
-
-    var promptCard: CharacterPromptCard {
-        CharacterPromptCard(
-            localization: localization,
-            pasteboard: pasteboard,
-            onClipboardChange: { model.refreshClipboardAvailability(from: pasteboard) },
-            resourcesURL: promptResourcesURL,
-            openBrowser: openBrowser,
-            announce: announce
-        )
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -82,13 +74,12 @@ struct CharacterImportView: View {
                 .padding(.horizontal, LayoutMetrics.contentInset)
                 .padding(.bottom, LayoutMetrics.sectionGap)
                 .frame(maxHeight: .infinity)
-            Divider()
+            legacyActionDivider()
             footer
                 .padding(.horizontal, LayoutMetrics.contentInset)
                 .padding(.vertical, LayoutMetrics.footerInset)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { model.refreshClipboardAvailability(from: pasteboard) }
         .onDisappear(perform: onPreviewHostDisappear)
         .onChange(of: model.acquisitionRevision) { _, _ in
@@ -160,7 +151,6 @@ extension CharacterImportView {
 
     var acquisition: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.md) {
-            promptCard
             if model.hasStagedCandidate, !isReplacing {
                 stagedSheetCard
             } else {
@@ -169,6 +159,7 @@ extension CharacterImportView {
                     Button(localization.string(for: .characterKeepImage)) {
                         isReplacing = false
                     }
+                    .windowActionStyle(prominent: false)
                     .controlSize(.large)
                     .accessibilityIdentifier("characterKeepImage")
                 }
@@ -193,6 +184,13 @@ extension CharacterImportView {
                 statusLine(.characterCommitRejected, symbol: "exclamationmark.triangle.fill")
                     .accessibilityIdentifier("characterCommitRejected")
             }
+            if showsPrompt {
+                CharacterGenerationLauncherCard(
+                    localization: localization,
+                    host: launcherHost,
+                    onOpen: onOpenGeneration
+                )
+            }
         }
     }
 
@@ -211,6 +209,7 @@ extension CharacterImportView {
                 Text(localization.string(for: .characterChooseFile))
                     .actionLabel()
             }
+            .windowActionStyle(prominent: false)
             .controlSize(.large)
             .accessibilityIdentifier("characterChooseFile")
             pasteControl
@@ -219,9 +218,7 @@ extension CharacterImportView {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(model.isDropTargeted
-                    ? Color.accentColor.opacity(0.12)
-                    : Color(nsColor: .controlBackgroundColor))
+                .fill(dropSurfaceColor)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
@@ -280,6 +277,7 @@ extension CharacterImportView {
                     Text(localization.string(for: .characterReplace))
                         .actionLabel()
                 }
+                .windowActionStyle(prominent: false)
                 .controlSize(.large)
                 .accessibilityIdentifier("characterChooseFile")
                 Button {
@@ -288,6 +286,7 @@ extension CharacterImportView {
                     Text(localization.string(for: .characterAdjustFrames))
                         .actionLabel()
                 }
+                .windowActionStyle(prominent: false)
                 .controlSize(.large)
                 .disabled(!model.canAdjustFrames)
                 .accessibilityIdentifier("characterAdjustFrames")
@@ -307,9 +306,7 @@ extension CharacterImportView {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(model.isDropTargeted
-                    ? Color.accentColor.opacity(0.12)
-                    : Color(nsColor: .controlBackgroundColor))
+                .fill(dropSurfaceColor)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
@@ -324,6 +321,16 @@ extension CharacterImportView {
         } isTargeted: { targeted in
             model.setDropTargeted(targeted)
         }
+    }
+
+    private var dropSurfaceColor: Color {
+        if model.isDropTargeted {
+            return DesignTokens.Selection.fill
+        }
+        if #available(macOS 26.0, *) {
+            return .clear
+        }
+        return Color(nsColor: .controlBackgroundColor)
     }
 
     /// The clipboard import is the second way into the same zone, not a third button elsewhere.

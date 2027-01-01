@@ -50,6 +50,7 @@ struct FrameEditorInspector: View {
                 Button(localization.string(for: .frameEditorResetFrame)) {
                     model.resetCurrentFrame()
                 }
+                .windowActionStyle(prominent: false)
                 .controlSize(.large)
                 .disabled(!model.isCurrentFrameEdited)
                 .accessibilityIdentifier("frameEditorResetFrame")

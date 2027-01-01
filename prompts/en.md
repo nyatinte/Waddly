@@ -3,22 +3,20 @@
 Copy the prompt below and send it to an image-generation model.
 
 - If you have an image of a pet or character you want to use, attach it along with the prompt.
-- If you don't have an image, replace “Character to draw” on the first line with your own description (for example `A small penguin with a round body. Short legs, black back and white belly.`). If you send it unchanged, the image model asks what you want to create.
+- If you don't have an image, replace `{{character}}` on the first line with your own description (for example `A small penguin with a round body. Short legs, black back and white belly.`). The app fills this in from your description.
 - You may also attach an action reference image showing a comedic, forceful key press for the Enter-key pose.
 
-```text
-Character to draw: <replace this line>
+The prompt below is the shared contract and does not depend on art style. Waddly joins it with the `[Art style]` block of the selected style (pixel art while no style is selected; the available blocks are pixel-art, hand-drawn, iconic, retro-cartoon, anime, and paper-cutout). To use it outside the app, copy the shared prompt and the chosen style block and concatenate them.
 
-If that line is empty or still reads “<replace this line>”, ask the user what pet or character they want before creating anything.
+```text
+Character to draw: {{character}}
+
+If that line is empty or still reads “{{character}}” or “<replace this line>”, ask the user what pet or character they want before creating anything.
 
 Using that character, create a 3×3 animated sprite sheet for Waddly. If a reference image is attached, depict the individual in that image.
 
 [Character]
 - Keep the individual's features (species, colors, patterns, body shape) in every cell.
-
-[Art style]
-- Pixel art in the style of a 16-bit-era game. Few colors, thick outlines, two or three shades of shading.
-- Do not use blur, anti-aliasing, gradients, glow, or photorealistic rendering.
 - Keep the same size, facing direction, and camera position in all nine cells. Line up the top of the head, the bottom of the body, and the left-right centre at the same position in every cell, and do not change them between poses.
 
 [Sheet and placement]
@@ -46,6 +44,12 @@ Using that character, create a 3×3 animated sprite sheet for Waddly. If a refer
 - In cell 7, place the star-shaped spark and the impact lines right next to the body. Use at most two short strokes, and do not let them reach more than 5% of the cell width beyond the body. Keep their tips at least 30% inside the cell's right and bottom edges.
 
 Output only the sprite sheet image that meets these requirements.
+```
+
+The app fills `{{character}}` from what the person typed. When they leave it empty, the placeholder below keeps the prompt usable as-is; change it only to change that default.
+
+```character
+<replace this line>
 ```
 
 ## Checking the generated image

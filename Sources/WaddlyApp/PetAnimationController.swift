@@ -60,7 +60,6 @@ final class PetAnimationController {
         stopEnterReaction()
         stopSleepAnimation()
         lastInputTime = scheduler.now
-        stopPhaseWork()
         stopIdleBlink()
         petView.layer?.removeAnimation(forKey: "idle-breathe")
         petView.layer?.removeAnimation(forKey: "sleep-breathe")
@@ -81,7 +80,7 @@ final class PetAnimationController {
             lastTypingFrameTime = lastInputTime
             bounce()
         }
-        schedulePhaseChange()
+        extendTypingPhase(startsTyping: startsTyping)
     }
 
     func setPaused(_ paused: Bool) {
@@ -175,6 +174,12 @@ final class PetAnimationController {
 }
 
 private extension PetAnimationController {
+    /// A running typing timer fires no later than the new deadline and then re-arms itself, so a
+    /// burst of keys shares one timer. Timers from other phases fire too late and are replaced.
+    private func extendTypingPhase(startsTyping: Bool) {
+        if startsTyping || phaseWork == nil { schedulePhaseChange() }
+    }
+
     private func schedulePhaseChange() {
         stopPhaseWork()
         guard hasCompletePetImageSet(), !isPaused else { return }

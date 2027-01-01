@@ -30,6 +30,7 @@ enum CharacterCommitOutcome: Equatable {
 final class CharacterImportModel: ObservableObject {
     @Published private(set) var stagedFrames: PetImageSet?
     private(set) var isSampleCandidate = false
+    private(set) var isSampleEdited = false
     @Published private(set) var acquisitionRevision = 0
     @Published private(set) var sourceName: String?
     @Published private(set) var sourceDimension: Int?
@@ -103,6 +104,7 @@ final class CharacterImportModel: ObservableObject {
         committedBaseline = currentImages()
         stagedFrames = committedBaseline.isComplete ? committedBaseline : nil
         isSampleCandidate = false
+        isSampleEdited = false
         sourceName = nil
         sourceDimension = nil
         cellSize = nil
@@ -130,6 +132,7 @@ final class CharacterImportModel: ObservableObject {
         stagedFrames = images
         acquisitionRevision += 1
         isSampleCandidate = true
+        isSampleEdited = false
         sourceName = name
         sourceDimension = nil
         cellSize = nil
@@ -195,6 +198,7 @@ final class CharacterImportModel: ObservableObject {
         switch outcome {
         case let .valid(candidate):
             isSampleCandidate = false
+            isSampleEdited = false
             stagedFrames = candidate.images
             acquisitionRevision += 1
             sourceName = name
@@ -226,6 +230,8 @@ final class CharacterImportModel: ObservableObject {
         switch outcome {
         case .committed:
             committedBaseline = stagedFrames
+            isSampleCandidate = false
+            isSampleEdited = false
             failure = nil
             commitFailed = false
             commitRejected = false
@@ -259,6 +265,7 @@ final class CharacterImportModel: ObservableObject {
     func stageFrameEdited(_ frames: PetImageSet) {
         guard !isApplying, frames.isComplete else { return }
         stagedFrames = frames
+        isSampleEdited = isSampleCandidate
         failure = nil
         commitFailed = false
         commitRejected = false

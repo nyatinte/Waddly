@@ -39,6 +39,11 @@ enum DesignTokens {
         static let preview: CGFloat = 16
     }
 
+    enum Selection {
+        /// Selected option cards and drop targets: the accent tint at 0.12 from `DESIGN.md`.
+        static let fill = Color.accentColor.opacity(0.12)
+    }
+
     enum Control {
         static let auxiliaryHeight: CGFloat = 28
         static let hitTargetMin: CGFloat = 20
