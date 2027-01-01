@@ -173,6 +173,9 @@
 "character.generation.fromReferenceDetail" = "画像を元に作成します。";
 "character.generation.fromImageText" = "画像＋テキスト";
 "character.generation.fromImageTextDetail" = "画像と補足の説明を組み合わせます。";
+"character.generation.fromTextGuidance" = "下にキャラクターを説明してください。その説明がプロンプトの1行目に入ります。";
+"character.generation.fromReferenceGuidance" = "下にキャラクターを説明し、ChatGPTでプロンプトと一緒に参考画像を添付してください。";
+"character.generation.fromImageTextGuidance" = "画像で残したい特徴を下に説明し、ChatGPTでプロンプトと一緒に画像を添付してください。";
 "character.generation.describeTitle" = "キャラクターの説明";
 "character.generation.describePlaceholder" = "青いニット帽をかぶった、丸い小さなペンギン。かわいく、シンプルに。";
 "character.generation.countFormat" = "%1$d/%2$d";
@@ -184,10 +187,10 @@
 "character.generation.promptBody" = "プロンプトをコピーして、ChatGPTなどの画像生成サービスで使います。";
 "character.generation.copyPrompt" = "プロンプトをコピー";
 "character.generation.openInChatGPT" = "ChatGPTで開く";
-"character.generation.footer" = "Waddlyがテキストや画像を送信することはありません。ChatGPTを開いてからプロンプトを貼り付けてください。";
-"character.generation.close" = "閉じる";
-"character.generation.back" = "戻る";
+"character.generation.footer" = "「プロンプトをコピー」はクリップボードにコピーするだけで、外部には送信しません。「ChatGPTで開く」は入力した説明を含む合成プロンプトをchatgpt.comのURLに含めて開くため、ブラウザの履歴にも残ります。Waddlyが画像を送信することはありません。";
 "character.generation.launcherButton" = "キャラクター生成を開く…";
+"character.generation.setupPromptTitle" = "キャラクターを作る";
+"character.generation.setupPromptBody" = "画風を選び、キャラクターを説明して、すぐ使えるプロンプトをコピーします。";
 "character.generation.sampleUnavailable" = "サンプルを表示できません";
 "character.dropInstruction" = "ここにPNGをドラッグ＆ドロップ";
 "character.dropHighlight" = "ドロップして取り込む";

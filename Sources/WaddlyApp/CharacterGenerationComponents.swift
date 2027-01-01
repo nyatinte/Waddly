@@ -10,6 +10,7 @@ enum CharacterGenerationMetrics {
     static let descriptionHeight: CGFloat = 72
     static let styleThumbnailHeight: CGFloat = 92
     static let frameStripSide: CGFloat = 34
+    static let inputCardMinHeight: CGFloat = 68
 }
 
 /// The six styles as comparable samples. Cards are the only place a style is chosen, so the
@@ -32,6 +33,11 @@ struct CharacterStyleGallery: View {
                 ForEach(CharacterStyle.allCases) { style in
                     card(style)
                 }
+            }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced {
+                model.stopPlayback()
             }
         }
     }
@@ -96,7 +102,7 @@ private struct CharacterStyleCard: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .background(isSelected ? Color.accentColor.opacity(0.12) : Color.clear, in: shape)
+        .background(isSelected ? DesignTokens.Selection.fill : Color.clear, in: shape)
         .overlay(shape.stroke(isSelected ? Color.accentColor : Color(nsColor: .separatorColor)))
         .accessibilityLabel(Text(name))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -168,11 +174,15 @@ struct CharacterGenerationInputPicker: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(DesignTokens.Spacing.md)
-            .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: CharacterGenerationMetrics.inputCardMinHeight,
+                alignment: .topLeading
+            )
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .background(isSelected ? Color.accentColor.opacity(0.12) : Color.clear, in: shape)
+        .background(isSelected ? DesignTokens.Selection.fill : Color.clear, in: shape)
         .overlay(shape.stroke(isSelected ? Color.accentColor : Color(nsColor: .separatorColor)))
         .accessibilityLabel(Text(model.localization.string(for: input.titleKey)))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -190,6 +200,11 @@ struct CharacterDescriptionEditor: View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
             Text(model.localization.string(for: .characterGenerationDescribeTitle))
                 .font(DesignTokens.Typography.title)
+            Text(model.localization.string(for: model.inputGuidanceKey))
+                .font(DesignTokens.Typography.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("generationInputGuidance")
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $model.character)
                     .font(DesignTokens.Typography.body)

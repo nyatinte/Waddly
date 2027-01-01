@@ -25,6 +25,11 @@ struct CharacterStylePreview: View {
             largeFrame
             frameStrip
         }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced {
+                model.stopPlayback()
+            }
+        }
     }
 
     private var largeFrame: some View {
@@ -139,14 +144,9 @@ struct GenerationPromptCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(DesignTokens.Spacing.lg)
-        .background(
-            Color(nsColor: .controlBackgroundColor),
-            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                .stroke(Color(nsColor: .separatorColor))
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .promptCardSurface()
+        .accessibilityIdentifier("generationPromptCard")
     }
 
     private var promptText: some View {
@@ -170,20 +170,26 @@ struct GenerationPromptCard: View {
     }
 
     private var actions: some View {
-        HStack(spacing: LayoutMetrics.actionGap) {
-            Button { model.copyPrompt() } label: {
-                Text(model.localization.string(for: .characterGenerationCopyPrompt))
-                    .actionLabel()
-            }
-            .accessibilityIdentifier("generationCopyPrompt")
-            Button { model.openInChatGPT() } label: {
-                Text(model.localization.string(for: .characterGenerationOpenInChatGPT))
-                    .actionLabel()
-            }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("generationOpenInChatGPT")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: LayoutMetrics.actionGap) { actionButtons }
+            VStack(alignment: .leading, spacing: LayoutMetrics.actionGap) { actionButtons }
         }
-        .buttonStyle(.bordered)
+        .font(DesignTokens.Typography.action)
         .controlSize(.large)
+    }
+
+    @ViewBuilder private var actionButtons: some View {
+        Button { model.copyPrompt() } label: {
+            Text(model.localization.string(for: .characterGenerationCopyPrompt))
+                .actionLabel()
+        }
+        .windowActionStyle(prominent: false)
+        .accessibilityIdentifier("generationCopyPrompt")
+        Button { model.openInChatGPT() } label: {
+            Text(model.localization.string(for: .characterGenerationOpenInChatGPT))
+                .actionLabel()
+        }
+        .windowActionStyle(prominent: true)
+        .accessibilityIdentifier("generationOpenInChatGPT")
     }
 }

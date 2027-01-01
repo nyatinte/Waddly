@@ -11,7 +11,7 @@ import Testing
         let model = try model(localization: localization)
         let pixelArt = model.prompt
         #expect(pixelArt.contains("Pixel art"))
-        #expect(pixelArt.contains("{{character}}") == false)
+        #expect(pixelArt.contains("Character to draw: {{character}}") == false)
 
         model.style = .anime
         #expect(model.prompt.contains("[Art style]"))
@@ -24,6 +24,21 @@ import Testing
     @Test func anEmptyDescriptionKeepsTheContractsOwnDefault() throws {
         let model = try model(localization: CaptureHarness.localized(.english))
         #expect(model.prompt.contains("<replace this line>"))
+    }
+
+    @Test func everyInputModeProvidesDistinctOnScreenGuidance() throws {
+        let localization = try CaptureHarness.localized(.english)
+        let model = try model(localization: localization)
+        var keys: [LocalizationKey] = []
+        var guidance: [String] = []
+        for input in CharacterGenerationInput.allCases {
+            model.input = input
+            keys.append(model.inputGuidanceKey)
+            guidance.append(localization.string(for: model.inputGuidanceKey))
+        }
+        #expect(Set(keys).count == CharacterGenerationInput.allCases.count)
+        #expect(guidance.allSatisfy { !$0.isEmpty })
+        #expect(Set(guidance).count == CharacterGenerationInput.allCases.count)
     }
 
     @Test func theDescriptionIsClampedToTheDocumentedLimit() throws {
@@ -171,6 +186,20 @@ import Testing
 
         model.refreshLocalization()
         #expect(model.prompt == japanese)
+    }
+
+    @Test func emptyPromptLoadsAreNotCached() throws {
+        let resources = try makePromptResources()
+        defer { try? FileManager.default.removeItem(at: resources) }
+        let model = try model(
+            localization: CaptureHarness.localized(.english),
+            resourcesURL: resources
+        )
+        let styleURL = resources.appendingPathComponent("prompts/pixel-art-en.md")
+        try FileManager.default.removeItem(at: styleURL)
+        #expect(model.prompt.isEmpty)
+        try "```text\n[Art style]\n- pixel\n```\n".write(to: styleURL, atomically: true, encoding: .utf8)
+        #expect(model.prompt == "Hello DEFAULT\n\n[Art style]\n- pixel")
     }
 
     @Test func thePromptCacheIsInvalidatedByARealInputChange() throws {

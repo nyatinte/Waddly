@@ -28,6 +28,16 @@ enum CharacterGenerationInput: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The guidance shown under the description editor. Switching the input mode changes this
+    /// helper text, not the prompt's shared nine-pose contract.
+    var guidanceKey: LocalizationKey {
+        switch self {
+        case .text: .characterGenerationFromTextGuidance
+        case .referenceImage: .characterGenerationFromReferenceGuidance
+        case .imageAndText: .characterGenerationFromImageTextGuidance
+        }
+    }
+
     var symbol: String {
         switch self {
         case .text: "square.and.pencil"
@@ -140,7 +150,12 @@ final class CharacterGenerationModel: ObservableObject {
             style: style,
             character: character
         )
-        promptCache = PromptCache(style: style, character: character, language: language, text: text)
+        if text.isEmpty {
+            // A failed load stays retryable instead of being served from the cache.
+            promptCache = nil
+        } else {
+            promptCache = PromptCache(style: style, character: character, language: language, text: text)
+        }
         return text
     }
 
@@ -158,6 +173,10 @@ final class CharacterGenerationModel: ObservableObject {
 
     var characterCount: Int {
         character.count
+    }
+
+    var inputGuidanceKey: LocalizationKey {
+        input.guidanceKey
     }
 
     var feedbackKey: LocalizationKey? {
@@ -208,7 +227,7 @@ final class CharacterGenerationModel: ObservableObject {
             guard case let .success(candidate) = PetSpriteSheetImporter.inspectFile(at: url) else {
                 continue
             }
-            let frames = Self.orderedFrames(candidate.images)
+            let frames = candidate.images.sheetOrderedFrames
             if frames.count == 9 {
                 loaded[style] = frames
             }
@@ -282,12 +301,6 @@ final class CharacterGenerationModel: ObservableObject {
     private func clampCharacter() {
         guard character.count > Self.characterLimit else { return }
         character = String(character.prefix(Self.characterLimit))
-    }
-
-    /// The importer groups the nine cells by pose, not by sheet order; this puts them back into the
-    /// canonical row-major order the preview strip documents.
-    private static func orderedFrames(_ images: PetImageSet) -> [NSImage] {
-        images[.idle] + images[.typing] + images[.enter] + images[.sleep]
     }
 
     private struct PromptCache {

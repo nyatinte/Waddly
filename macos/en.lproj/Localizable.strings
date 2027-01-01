@@ -173,6 +173,9 @@
 "character.generation.fromReferenceDetail" = "Use an image as the visual source.";
 "character.generation.fromImageText" = "Image + text";
 "character.generation.fromImageTextDetail" = "Combine an image and additional notes.";
+"character.generation.fromTextGuidance" = "Describe your character below. Waddly puts that description on the first line of the prompt.";
+"character.generation.fromReferenceGuidance" = "Describe your character below, then attach a reference image in ChatGPT along with the prompt.";
+"character.generation.fromImageTextGuidance" = "Describe what to keep from the image below, then attach the image in ChatGPT along with the prompt.";
 "character.generation.describeTitle" = "Describe your character";
 "character.generation.describePlaceholder" = "A small round penguin wearing a blue knit beanie. Cute, simple, and friendly.";
 "character.generation.countFormat" = "%1$d/%2$d";
@@ -182,12 +185,12 @@
 "character.generation.frameLabelFormat" = "Frame %d";
 "character.generation.promptTitle" = "Generation prompt";
 "character.generation.promptBody" = "Copy the prompt and use it in ChatGPT or another image generation tool.";
-"character.generation.copyPrompt" = "Copy Prompt";
+"character.generation.copyPrompt" = "Copy prompt";
 "character.generation.openInChatGPT" = "Open in ChatGPT";
-"character.generation.footer" = "Waddly does not send your text or images automatically. After opening ChatGPT, paste the prompt.";
-"character.generation.close" = "Close";
-"character.generation.back" = "Back";
+"character.generation.footer" = "Copy prompt stays on your clipboard. Open in ChatGPT puts the composed prompt, including your description, in the chatgpt.com URL, so it also appears in browser history. Waddly never sends images.";
 "character.generation.launcherButton" = "Open character generator…";
+"character.generation.setupPromptTitle" = "Create a character";
+"character.generation.setupPromptBody" = "Choose an art style, describe your character, and copy a ready-to-use prompt.";
 "character.generation.sampleUnavailable" = "Sample unavailable";
 "character.dropInstruction" = "Drag & drop a PNG here";
 "character.dropHighlight" = "Drop to import";

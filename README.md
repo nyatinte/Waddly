@@ -53,16 +53,16 @@ You can move the guide out of the way, or click it and press ⌘W to close it.
 
 ### Create a character with a style
 
-Waddly includes a dedicated **Create your character** window for choosing a style and preparing the prompt. Open it from **Open character generator…** on the Setup Guide's **Create another character** card, or, after registration, from **Change Character…** → **Open character generator…**. The window opens at 1040 × 720 and can be resized.
+Waddly includes a dedicated **Create your character** window for choosing a style and preparing the prompt. Open it from **Open character generator…** on the Setup Guide's **Create a character** card, or, after registration, from **Change Character…** → **Open character generator…**.
 
 1. Under **1. Choose an art style**, pick one of the six styles below. **Preview** shows a bundled sample of that style. Hover a style card or the preview to play its nine-pose showcase; the nine-frame strip selects a single pose. Reduce Motion keeps both static.
 2. Under **2. Create from**, choose **Text description**, **Reference image**, or **Image + text**. This only changes the guidance on screen; every style keeps the same nine poses.
 3. Under **Describe your character**, write what you want in up to 500 characters.
 4. Read the composed prompt under **Generation prompt**. It is the shared contract followed by the selected style's `[Art style]` block. Waddly replaces `{{character}}` with your description; if you leave the field empty, the prompt keeps its default line (`<replace this line>`).
-5. Choose **Copy Prompt** (clipboard only) or **Open in ChatGPT** (opens chatgpt.com with the prompt in the page URL), then paste it into your image generation service.
+5. Choose **Copy prompt** (clipboard only) or **Open in ChatGPT** (opens chatgpt.com with the composed prompt, including your description, in the page URL), then paste it into your image generation service.
 6. Generate a 3×3 transparent PNG and import it into Waddly. The result goes through the same preview, frame adjustment, and Apply flow as any other sheet.
 
-Choosing a style, writing a description, and copying the prompt never change your current pet or a staged image. Waddly does not send your text or images to the generation service.
+Choosing a style, writing a description, and copying the prompt never change your current pet or a staged image. Waddly never sends your images.
 
 | Style | Look | Sample | Prompt |
 | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ See [assets/character-styles/README.md](assets/character-styles/README.md) for t
 
 ### Prepare a sprite sheet
 
-Prepare a photo of your pet and choose **Open in ChatGPT** in Waddly. Attach the photo in ChatGPT, then return to Waddly and import the generated PNG. To use another image generator, choose **Copy prompt**. You can also view the [prompt and image-checking tips](prompts/en.md).
+Waddly imports a transparent PNG with a square canvas whose side length is divisible by 3, up to 20 MB and 4096 px per side. Prepare a photo of your pet and choose **Open in ChatGPT** in Waddly. Attach the photo in ChatGPT, then return to Waddly and import the generated PNG. To use another image generator, choose **Copy prompt**. You can also view the [prompt and image-checking tips](prompts/en.md).
 
 You can also create the sprite sheet by hand.
 
@@ -91,18 +91,13 @@ You can also create the sprite sheet by hand.
 
 ### Tips and local storage
 
-- Transparent PNG with a square canvas
-- Both dimensions divisible by 3
-- Maximum file size: 20 MB; maximum side length: 4096 px
-
 - If the pet does not react, choose **If it does not work** in the guide to restart Waddly or check Input Monitoring in System Settings.
-- When creating a new character, choose **Change Character…** to open the generation prompt in ChatGPT in the current app language, copy it for another image generator, or import a finished PNG at any time in that window. Opening ChatGPT puts the prompt in the page URL, so it is also recorded in your browser history; **Copy prompt** leaves no trace there.
 - Right-click the pet or use the menu bar icon to change pet size, behavior, language, visibility, launch at login, or Input Monitoring settings.
 - Imported images and alignment edits are saved on your Mac, leaving your original files untouched. Waddly uploads nothing by itself.
 
 ## Privacy
 
-Keystrokes are used only to animate the pet and are never stored, logged, or sent. Images and share videos or images stay on your Mac and are never uploaded automatically. “Post on X” only opens a compose window with `#ShareMyWaddly`, and only “Open in ChatGPT” sends the bundled prompt to ChatGPT.
+Keystrokes are used only to animate the pet and are never stored, logged, or sent. Images and share videos or images stay on your Mac and are never uploaded automatically. “Post on X” only opens a compose window with `#ShareMyWaddly`. “Copy prompt” only writes the composed prompt to your clipboard. “Open in ChatGPT” passes the composed prompt, including your description, in the chatgpt.com URL, so it also appears in your browser history. Waddly never sends your images.
 
 ## Contributing
 

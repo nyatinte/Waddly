@@ -28,37 +28,23 @@ struct CharacterGenerationView: View {
             minWidth: CharacterGenerationMetrics.contentSize.width,
             minHeight: CharacterGenerationMetrics.contentSize.height
         )
-        .background(Color(nsColor: .windowBackgroundColor))
+        .windowContentBackground()
         .task { model.loadSamplesIfNeeded() }
+        .onExitCommand(perform: onClose)
         .onDisappear { model.stopPlayback() }
         .accessibilityIdentifier("characterGenerationView")
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: DesignTokens.Spacing.md) {
-            circularButton(
-                symbol: "chevron.left",
-                label: model.localization.string(for: .characterGenerationBack),
-                identifier: "generationBack",
-                action: onClose
-            )
-            VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
-                Text(model.localization.string(for: .characterGenerationTitle))
-                    .font(DesignTokens.Typography.display)
-                Text(model.localization.string(for: .characterGenerationSubtitle))
-                    .font(DesignTokens.Typography.body)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            circularButton(
-                symbol: "xmark",
-                label: model.localization.string(for: .characterGenerationClose),
-                identifier: "generationClose",
-                action: onClose
-            )
-            .keyboardShortcut(.cancelAction)
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+            Text(model.localization.string(for: .characterGenerationTitle))
+                .font(DesignTokens.Typography.display)
+            Text(model.localization.string(for: .characterGenerationSubtitle))
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, LayoutMetrics.contentInset)
         .padding(.top, DesignTokens.Spacing.xl)
         .padding(.bottom, DesignTokens.Spacing.lg)
@@ -77,28 +63,5 @@ struct CharacterGenerationView: View {
             CharacterStylePreview(model: model)
             GenerationPromptCard(model: model)
         }
-    }
-
-    private func circularButton(
-        symbol: String,
-        label: String,
-        identifier: String,
-        action: @escaping @MainActor () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(DesignTokens.Typography.body.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .frame(
-                    width: DesignTokens.Control.auxiliaryHeight,
-                    height: DesignTokens.Control.auxiliaryHeight
-                )
-                .background(Color(nsColor: .controlBackgroundColor), in: Circle())
-                .overlay(Circle().stroke(Color(nsColor: .separatorColor)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(label))
-        .accessibilityIdentifier(identifier)
     }
 }

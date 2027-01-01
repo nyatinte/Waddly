@@ -28,7 +28,7 @@ final class CharacterImportWindowController: NSWindowController, NSWindowDelegat
     private let openBrowser: @MainActor (URL) -> Bool
     private let onClose: @MainActor () -> Void
     private var isConfirmingClose = false
-    private var generationWindow: CharacterGenerationWindowController?
+    private(set) var generationWindow: CharacterGenerationWindowController?
     private weak var embeddedPreviewPane: SetupPreviewPane?
 
     init(
@@ -121,7 +121,7 @@ final class CharacterImportWindowController: NSWindowController, NSWindowDelegat
                 self.model.refreshClipboardAvailability(from: pasteboard)
             }
         )
-        let controller = CharacterGenerationWindowController(model: model) { [weak self] in
+        let controller = CharacterGenerationWindowController(model: model, presenter: presenter) { [weak self] in
             self?.generationWindow = nil
         }
         generationWindow = controller

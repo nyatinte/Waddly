@@ -33,9 +33,10 @@ enum SpriteSheetPrompt {
 
     /// The shared contract (with the character line filled in) followed by the selected style.
     ///
-    /// The contract carries exactly one `{{character}}` placeholder and one `character` block that
-    /// supplies the default line. A missing or ambiguous resource fails closed, so the copy action
-    /// reports `.unavailable` instead of putting a half prompt on the clipboard.
+    /// The contract's first `{{character}}` placeholder is the character line; the contract's own
+    /// empty-check instruction may mention that placeholder literally. One `character` block
+    /// supplies the default line. A missing placeholder or resource fails closed, so the copy
+    /// action reports `.unavailable` instead of putting a half prompt on the clipboard.
     static func load(
         for localization: LocalizationController,
         resourcesAt resourceURL: URL?,
@@ -48,15 +49,13 @@ enum SpriteSheetPrompt {
         let styleURL = resourceURL.appendingPathComponent("prompts/\(style.rawValue)-\(language).md")
         guard let template = textBlock(at: contractURL),
               let defaultCharacter = textBlock(in: contractURL, kind: "character"),
-              let styleGuidance = textBlock(at: styleURL)
-        else {
-            return ""
-        }
-        let parts = template.components(separatedBy: "{{character}}")
-        guard parts.count == 2 else { return "" }
-        let described = character.trimmingCharacters(in: .whitespacesAndNewlines)
+              let styleGuidance = textBlock(at: styleURL),
+              let slot = template.range(of: "{{character}}") else { return "" }
+        // Collapse newlines and repeated spaces so multi-line editor input stays on the one-line
+        // `Character to draw:` field.
+        let described = character.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let line = described.isEmpty ? defaultCharacter : described
-        return parts[0] + line + parts[1] + "\n\n" + styleGuidance
+        return "\(template[..<slot.lowerBound])\(line)\(template[slot.upperBound...])\n\n\(styleGuidance)"
     }
 
     /// Reads the single fenced `text` block a prompt resource is allowed to carry.
@@ -88,6 +87,9 @@ enum SpriteSheetPrompt {
     static func chatGPTURL(for prompt: String) -> URL? {
         guard var components = URLComponents(string: "https://chatgpt.com/") else { return nil }
         components.queryItems = [URLQueryItem(name: "q", value: prompt)]
+        // `URLQueryItem` leaves `+` unescaped, and query parsers decode it as a space.
+        components.percentEncodedQuery = components.percentEncodedQuery?
+            .replacingOccurrences(of: "+", with: "%2B")
         return components.url
     }
 

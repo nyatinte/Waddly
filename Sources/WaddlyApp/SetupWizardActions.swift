@@ -27,9 +27,13 @@ extension SetupWizardController {
             resourcesURL: promptResourcesURL,
             pasteboard: pasteboard,
             openBrowser: openBrowser,
-            announce: announce
+            announce: announce,
+            onClipboardChange: { [weak self] in
+                guard let self else { return }
+                characterImportModel.refreshClipboardAvailability(from: pasteboard)
+            }
         )
-        let controller = CharacterGenerationWindowController(model: model) { [weak self] in
+        let controller = CharacterGenerationWindowController(model: model, presenter: presenter) { [weak self] in
             self?.generationWindow = nil
         }
         generationWindow = controller

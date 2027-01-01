@@ -33,6 +33,22 @@ import Testing
     #expect(windowMaterials(in: changeRoot).count == expectedCount)
 }
 
+@Test @MainActor func generationWindowUsesOneWindowBackground() throws {
+    let pasteboard = NSPasteboard(name: NSPasteboard.Name("WaddlyTests.window.generation.\(UUID().uuidString)"))
+    defer { pasteboard.releaseGlobally() }
+    let model = try CharacterGenerationModel(
+        localization: CaptureHarness.localized(.english),
+        resourcesURL: SetupWizardFixture.root(),
+        pasteboard: pasteboard
+    )
+    let controller = CharacterGenerationWindowController(model: model, presenter: .invisible) {}
+    defer { controller.close() }
+    controller.focus()
+    let root = try #require(controller.window?.contentView)
+    CaptureHarness.settle(root)
+    #expect(windowMaterials(in: root).count == expectedWindowMaterialCount())
+}
+
 @Test @MainActor func shareDialogPutsItsMaterialBehindTheContent() throws {
     let view = try PetShareDialogView(localization: CaptureHarness.localized(.english))
     view.frame = NSRect(x: 0, y: 0, width: 700, height: 380)

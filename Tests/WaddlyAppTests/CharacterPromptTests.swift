@@ -1,6 +1,7 @@
 import AppKit
 import Testing
 @testable import WaddlyApp
+import WaddlyCore
 
 /// Clipboard behaviour of the prompt hand-off. The composition itself is covered by
 /// `CharacterStylePromptTests`; this suite keeps the copy action honest about failures.
@@ -89,6 +90,87 @@ import Testing
         #expect(feedback.isError)
         #expect(!didOpen)
         #expect(pasteboard.string(forType: .string) == "keep this")
+    }
+
+    @Test func changeCharacterPresentsOneGenerationWindowAndRefreshesClipboard() throws {
+        let stored = try SetupWizardFixture.sheetImages()
+        var commitCount = 0
+        let model = CharacterImportModel(currentImages: { stored }, commit: { _ in
+            commitCount += 1
+            return .committed
+        })
+        let localization = try CaptureHarness.localized(.english)
+        let pasteboard = try CaptureHarness.pasteboard(holdsSheet: true)
+        defer { pasteboard.releaseGlobally() }
+        let controller = CharacterImportWindowController(
+            model: model,
+            localization: localization,
+            presenter: .invisible,
+            pasteboard: pasteboard,
+            promptResourcesURL: SetupWizardFixture.root(),
+            onClose: {}
+        )
+        controller.focus()
+        defer {
+            model.discard()
+            controller.close()
+        }
+        model.refreshClipboardAvailability(from: pasteboard)
+        #expect(model.clipboardHasImage)
+        let staged = try #require(model.stagedFrames)
+
+        controller.presentCharacterGeneration()
+        let generation = try #require(controller.generationWindow)
+        #expect(controller.generationWindow === generation)
+
+        controller.presentCharacterGeneration()
+        #expect(controller.generationWindow === generation)
+
+        generation.model.copyPrompt()
+        let prompt = SpriteSheetPrompt.load(for: localization, resourcesAt: SetupWizardFixture.root())
+        #expect(pasteboard.string(forType: .string) == prompt)
+        #expect(!model.clipboardHasImage)
+        #expect(try CharacterImportModel.sameFrames(#require(model.stagedFrames), staged))
+        #expect(!model.isDirty)
+        #expect(commitCount == 0)
+
+        controller.close()
+        #expect(controller.generationWindow == nil)
+    }
+
+    @Test func setupPresentsOneGenerationWindowAndRefreshesClipboardWithoutStaging() async throws {
+        let state = SetupWizardFixture.State()
+        let wizard = try SetupWizardFixture.makeWizard(state: state)
+        defer { wizard.close() }
+        wizard.beginCharacterImport()
+        try await wizard.characterImportModel.stageFiles(at: [SetupWizardFixture.sheetURL()])
+        let staged = try #require(wizard.characterImportModel.stagedFrames)
+        let frame = try #require(staged[.idle].first)
+        let pasteboard = wizard.pasteboard
+        let pngData = try #require(PetSpriteSheetImporter.pngData(for: frame))
+        #expect(pasteboard.setData(pngData, forType: .png))
+        wizard.characterImportModel.refreshClipboardAvailability(from: pasteboard)
+        #expect(wizard.characterImportModel.clipboardHasImage)
+
+        wizard.presentCharacterGeneration()
+        let generation = try #require(wizard.generationWindow)
+        #expect(generation.model.style == .pixelArt)
+        wizard.presentCharacterGeneration()
+        #expect(wizard.generationWindow === generation)
+
+        generation.model.copyPrompt()
+        let prompt = SpriteSheetPrompt.load(
+            for: wizard.localization,
+            resourcesAt: SetupWizardFixture.root()
+        )
+        #expect(pasteboard.string(forType: .string) == prompt)
+        #expect(!wizard.characterImportModel.clipboardHasImage)
+        #expect(try CharacterImportModel.sameFrames(#require(wizard.characterImportModel.stagedFrames), staged))
+        #expect(state.confirmCount == 0)
+        #expect(state.commitCharacterCount == 0)
+
+        wizard.close()
+        #expect(wizard.generationWindow == nil)
     }
 
     private func queryItem(named name: String, in url: URL) -> String? {

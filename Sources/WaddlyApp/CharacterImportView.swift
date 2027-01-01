@@ -57,6 +57,8 @@ struct CharacterImportView: View {
     /// Apply is only offered when the draft would actually change the saved pet. Both hosts state it.
     var primaryRequiresChange: Bool
     var showsPrompt = false
+    /// Which host is showing the launcher card, so Setup never mentions a current pet or Apply.
+    var launcherHost: CharacterGenerationLauncherCard.Host = .changeCharacter
     /// Opens the dedicated generation screen. The card below only explains the hand-off.
     var onOpenGeneration: @MainActor () -> Void = {}
     var sampleImages: PetImageSet?
@@ -183,7 +185,11 @@ extension CharacterImportView {
                     .accessibilityIdentifier("characterCommitRejected")
             }
             if showsPrompt {
-                CharacterGenerationLauncherCard(localization: localization, onOpen: onOpenGeneration)
+                CharacterGenerationLauncherCard(
+                    localization: localization,
+                    host: launcherHost,
+                    onOpen: onOpenGeneration
+                )
             }
         }
     }
@@ -319,7 +325,7 @@ extension CharacterImportView {
 
     private var dropSurfaceColor: Color {
         if model.isDropTargeted {
-            return Color.accentColor.opacity(0.12)
+            return DesignTokens.Selection.fill
         }
         if #available(macOS 26.0, *) {
             return .clear

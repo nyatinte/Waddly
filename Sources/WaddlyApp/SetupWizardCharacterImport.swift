@@ -20,6 +20,7 @@ extension SetupWizardScreen {
             // Setup's Continue advances the wizard, so an already valid pet may be committed as is.
             primaryRequiresChange: false,
             showsPrompt: true,
+            launcherHost: .setup,
             onOpenGeneration: controller.presentCharacterGeneration,
             sampleImages: controller.canTrySample ? controller.demoImages : nil,
             announce: controller.announce

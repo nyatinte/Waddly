@@ -21,7 +21,7 @@ import Testing
         let template = try block("prompts/\(language.localization).md", in: resources)
         let fallback = try block("prompts/\(language.localization).md", in: resources, kind: "character")
         let guidance = try block("prompts/\(style.rawValue)-\(language.localization).md", in: resources)
-        let contract = template.replacingOccurrences(of: "{{character}}", with: fallback)
+        let contract = try replacingFirst("{{character}}", with: fallback, in: template)
         let prompt = try SpriteSheetPrompt.load(
             for: CaptureHarness.localized(language), resourcesAt: resources, style: style
         )
@@ -64,6 +64,11 @@ import Testing
     func descriptionReplacesTheCharacterLineAndFallsBackWhenEmpty(language: AppLanguage) throws {
         let localization = try CaptureHarness.localized(language)
         let resources = SetupWizardFixture.root()
+        let template = try block("prompts/\(language.localization).md", in: resources)
+        let templateFirstLine = try #require(template.components(separatedBy: "\n").first)
+        let fallback = try block("prompts/\(language.localization).md", in: resources, kind: "character")
+        let blankLine = try replacingFirst("{{character}}", with: fallback, in: templateFirstLine)
+        let describedLine = try replacingFirst("{{character}}", with: "A round blue penguin.", in: templateFirstLine)
         let blank = SpriteSheetPrompt.load(for: localization, resourcesAt: resources, style: .anime)
         let described = SpriteSheetPrompt.load(
             for: localization,
@@ -71,11 +76,39 @@ import Testing
             style: .anime,
             character: "  A round blue penguin.  "
         )
-        #expect(blank.contains("{{character}}") == false)
-        #expect(described.contains("{{character}}") == false)
-        #expect(described.contains("A round blue penguin."))
+        #expect(!blankLine.contains("{{character}}"))
+        #expect(!describedLine.contains("{{character}}"))
+        #expect(blank.hasPrefix(blankLine))
+        #expect(described.hasPrefix(describedLine))
         #expect(described != blank)
         #expect(!described.contains("  A round blue penguin.  "))
+    }
+
+    @Test(arguments: [AppLanguage.japanese, .english])
+    func multilineDescriptionStaysOnTheCharacterLine(language: AppLanguage) throws {
+        let localization = try CaptureHarness.localized(language)
+        let resources = SetupWizardFixture.root()
+        let template = try block("prompts/\(language.localization).md", in: resources)
+        let templateFirstLine = try #require(template.components(separatedBy: "\n").first)
+        let expectedLine = try replacingFirst(
+            "{{character}}", with: "A round penguin. Short legs.", in: templateFirstLine
+        )
+        let prompt = SpriteSheetPrompt.load(
+            for: localization,
+            resourcesAt: resources,
+            style: .pixelArt,
+            character: "  A round\npenguin.\tShort   legs.  "
+        )
+        #expect(prompt.hasPrefix(expectedLine))
+        #expect(!prompt.contains("A round\npenguin"))
+    }
+
+    @Test func chatGPTLinkEscapesPlusInThePrompt() throws {
+        let url = try #require(SpriteSheetPrompt.chatGPTURL(for: "A+B prompt"))
+        #expect(url.absoluteString.contains("%2B"))
+        #expect(!url.absoluteString.contains("+"))
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(components.queryItems?.first { $0.name == "q" }?.value == "A+B prompt")
     }
 
     @Test func aContractWithoutThePlaceholderFailsClosed() throws {
@@ -90,7 +123,7 @@ import Testing
     }
 
     @Test func missingStyleResourceFailsClosed() throws {
-        let resources = try makeResources(["en.md": markdown("SHARED")])
+        let resources = try makeResources(["en.md": markdown("SHARED {{character}}")])
         defer { try? FileManager.default.removeItem(at: resources) }
         #expect(try SpriteSheetPrompt.load(
             for: CaptureHarness.localized(.english), resourcesAt: resources, style: .anime
@@ -118,10 +151,12 @@ import Testing
 
     @Test func ambiguousOrEmptyBlockFailsClosed() throws {
         let duplicated = try makeResources([
-            "en.md": markdown("SHARED") + "\n" + markdown("SECOND"),
+            "en.md": markdown("SHARED {{character}}") + "\n" + markdown("SECOND"),
             "anime-en.md": markdown("[Art style]\n- cel shading")
         ])
-        let empty = try makeResources(["en.md": markdown("SHARED"), "anime-en.md": markdown(" ")])
+        let empty = try makeResources([
+            "en.md": markdown("SHARED {{character}}"), "anime-en.md": markdown(" ")
+        ])
         defer {
             try? FileManager.default.removeItem(at: duplicated)
             try? FileManager.default.removeItem(at: empty)
@@ -158,6 +193,11 @@ import Testing
         }
         return String(markdown[start.upperBound ..< end.lowerBound])
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func replacingFirst(_ needle: String, with replacement: String, in text: String) throws -> String {
+        let range = try #require(text.range(of: needle))
+        return text.replacingCharacters(in: range, with: replacement)
     }
 
     private func markdown(_ body: String) -> String {

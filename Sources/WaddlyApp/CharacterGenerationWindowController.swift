@@ -48,6 +48,7 @@ final class CharacterGenerationWindowController: NSWindowController, NSWindowDel
     }
 
     func windowWillClose(_ notification: Notification) {
+        model.stopPlayback()
         window?.contentView = nil
         window?.delegate = nil
         onClose()
