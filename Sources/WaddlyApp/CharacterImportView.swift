@@ -168,6 +168,7 @@ extension CharacterImportView {
                     Button(localization.string(for: .characterKeepImage)) {
                         isReplacing = false
                     }
+                    .windowActionStyle(prominent: false)
                     .controlSize(.large)
                     .accessibilityIdentifier("characterKeepImage")
                 }
@@ -210,6 +211,7 @@ extension CharacterImportView {
                 Text(localization.string(for: .characterChooseFile))
                     .actionLabel()
             }
+            .windowActionStyle(prominent: false)
             .controlSize(.large)
             .accessibilityIdentifier("characterChooseFile")
             pasteControl
@@ -277,6 +279,7 @@ extension CharacterImportView {
                     Text(localization.string(for: .characterReplace))
                         .actionLabel()
                 }
+                .windowActionStyle(prominent: false)
                 .controlSize(.large)
                 .accessibilityIdentifier("characterChooseFile")
                 Button {
@@ -285,6 +288,7 @@ extension CharacterImportView {
                     Text(localization.string(for: .characterAdjustFrames))
                         .actionLabel()
                 }
+                .windowActionStyle(prominent: false)
                 .controlSize(.large)
                 .disabled(!model.canAdjustFrames)
                 .accessibilityIdentifier("characterAdjustFrames")

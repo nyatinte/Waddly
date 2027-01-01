@@ -262,7 +262,7 @@ The layout uses a **4 pt base grid** and an **8 pt rhythm**, matching the macOS 
 
 - macOS default control size is **28 × 28 pt**; the minimum is **20 × 20 pt**. Waddly uses 28 pt for auxiliary controls and 36 pt for actions; no clickable control may be smaller than 20 × 20 pt even when its visual is smaller (enlarge the hit area). The permission guide's draggable app icon uses `dragIconSize` (112 pt); its click-through demo ghost uses `dragGhostSize` (64 pt).
 - Leave about 12 pt around bezeled controls and about 24 pt around bezel-less elements' visible edges. Use `action-gap` between actions and `section-gap` between groups.
-- Prefer one primary action. Place it at the trailing edge of a pinned footer; secondary actions go to the leading edge, except setup's sample action beside Next. The share action is centered because it is the single action in that footer (see Components).
+- Prefer one primary action. Place it at the trailing edge of a pinned footer; secondary actions go to the leading edge, except the Setup footer's sample and Later actions, which sit beside the primary action. The share action is centered because it is the single action in that footer (see Components).
 
 **Windows**
 

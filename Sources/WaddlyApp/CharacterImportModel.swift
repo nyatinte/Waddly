@@ -265,7 +265,7 @@ final class CharacterImportModel: ObservableObject {
     func stageFrameEdited(_ frames: PetImageSet) {
         guard !isApplying, frames.isComplete else { return }
         stagedFrames = frames
-        isSampleEdited = true
+        isSampleEdited = isSampleCandidate
         failure = nil
         commitFailed = false
         commitRejected = false
