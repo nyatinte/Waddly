@@ -236,6 +236,9 @@ final class SetupPreviewPane: PetImageDropView {
     private func activatePaneLayout() {
         let preferredGridHeight = gridView.heightAnchor.constraint(equalToConstant: 240)
         preferredGridHeight.priority = .defaultHigh
+        let preferredPetCenter = petView.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -10)
+        // Weaker than fitting-size compression, so centering never makes the pane taller.
+        preferredPetCenter.priority = .fittingSizeCompression - 1
         NSLayoutConstraint.activate([
             modeControl.topAnchor.constraint(equalTo: topAnchor, constant: 14),
             modeControl.centerXAnchor.constraint(equalTo: centerXAnchor),
@@ -254,7 +257,12 @@ final class SetupPreviewPane: PetImageDropView {
             placeholderStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -20),
 
             petView.centerXAnchor.constraint(equalTo: centerXAnchor),
-            petView.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -10),
+            // In a short pane the pet moves down instead of touching the label above it.
+            petView.topAnchor.constraint(
+                greaterThanOrEqualTo: stageLabel.bottomAnchor,
+                constant: DesignTokens.Spacing.sm
+            ),
+            preferredPetCenter,
             petView.widthAnchor.constraint(equalToConstant: 200),
             petView.heightAnchor.constraint(equalToConstant: 200),
 
