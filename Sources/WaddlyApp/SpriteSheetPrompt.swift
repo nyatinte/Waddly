@@ -47,9 +47,11 @@ enum SpriteSheetPrompt {
         let language = localization.activeLocalization
         let contractURL = resourceURL.appendingPathComponent("prompts/\(language).md")
         let styleURL = resourceURL.appendingPathComponent("prompts/\(style.rawValue)-\(language).md")
-        guard let template = textBlock(at: contractURL),
-              let defaultCharacter = textBlock(in: contractURL, kind: "character"),
-              let styleGuidance = textBlock(at: styleURL),
+        guard let contract = try? String(contentsOf: contractURL, encoding: .utf8),
+              let styleMarkdown = try? String(contentsOf: styleURL, encoding: .utf8),
+              let template = block(in: contract, kind: "text"),
+              let defaultCharacter = block(in: contract, kind: "character"),
+              let styleGuidance = block(in: styleMarkdown, kind: "text"),
               let slot = template.range(of: "{{character}}") else { return "" }
         // Collapse newlines and repeated spaces so multi-line editor input stays on the one-line
         // `Character to draw:` field.
@@ -58,19 +60,10 @@ enum SpriteSheetPrompt {
         return "\(template[..<slot.lowerBound])\(line)\(template[slot.upperBound...])\n\n\(styleGuidance)"
     }
 
-    /// Reads the single fenced `text` block a prompt resource is allowed to carry.
+    /// Extracts the single fenced block of `kind` a prompt resource is allowed to carry.
     ///
     /// A second marker makes the block ambiguous, so it fails closed rather than silently cutting a
     /// document in half at the wrong fence.
-    private static func textBlock(at url: URL) -> String? {
-        textBlock(in: url, kind: "text")
-    }
-
-    private static func textBlock(in url: URL, kind: String) -> String? {
-        guard let markdown = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return block(in: markdown, kind: kind)
-    }
-
     private static func block(in markdown: String, kind: String) -> String? {
         let marker = "```\(kind)\n"
         guard let start = markdown.range(of: marker),
