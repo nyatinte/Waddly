@@ -76,7 +76,9 @@ extension AppDelegate {
     private func makeSizeMenuItem() -> NSMenuItem {
         let menuItem = NSMenuItem(title: localizedString(.menuDisplaySize), action: nil, keyEquivalent: "")
         let submenu = NSMenu()
-        let sizes: [(Int, LocalizationKey)] = [(180, .sizeSmall), (240, .sizeMedium), (320, .sizeLarge)]
+        let sizes: [(Int, LocalizationKey)] = [
+            (135, .sizeExtraSmall), (180, .sizeSmall), (240, .sizeMedium), (320, .sizeLarge)
+        ]
         for (size, labelKey) in sizes {
             let title = "\(localizedString(labelKey)) (\(size) px)"
             let item = NSMenuItem(title: title, action: #selector(setSize(_:)), keyEquivalent: "")
