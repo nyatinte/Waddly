@@ -313,6 +313,7 @@ enum LocalizationKey: String, CaseIterable {
     case shareVideoDetail = "share.videoDetail"
     case shareXCreate = "share.xCreate"
     case shareXHelp = "share.xHelp"
+    case sizeExtraSmall = "size.extraSmall"
     case sizeLarge = "size.large"
     case sizeMedium = "size.medium"
     case sizeSmall = "size.small"

@@ -24,6 +24,7 @@
 "share.error" = "Could not create the share assets.";
 "share.retry" = "Try Again";
 "menu.displaySize" = "Display size";
+"size.extraSmall" = "Extra Small";
 "size.small" = "Small";
 "size.medium" = "Medium";
 "size.large" = "Large";

@@ -24,6 +24,7 @@
 "share.error" = "共有素材を作成できませんでした。";
 "share.retry" = "再試行";
 "menu.displaySize" = "表示サイズ";
+"size.extraSmall" = "極小";
 "size.small" = "小";
 "size.medium" = "中";
 "size.large" = "大";
